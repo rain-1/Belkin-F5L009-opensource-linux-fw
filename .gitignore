@@ -25,4 +25,4 @@ buildroot/buildroot-*/
 buildroot/buildroot-*.tar.xz*
 buildroot/dl/
 buildroot/output/
-buildroot/build.log
+buildroot/build*.log

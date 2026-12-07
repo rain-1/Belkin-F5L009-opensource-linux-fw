@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build the F5L009 kernel: fetch Linux 4.19.325, apply our patches, build an uncompressed Image.
+# Build the F5L009 firmware: fetch Linux 4.19.325, apply our patches, build the zImage and wrap it with the
+# flash boot stub -> payloads/firmware-f5l009.bin (for flash offset 0x20000; also RAM-bootable via tools/boot_linux.py).
 # Needs: arm-none-eabi-gcc, make, flex, bison, bc, libelf-dev. Build buildroot/ first (its rootfs.cpio is embedded).
 set -e
 cd "$(dirname "$0")"
@@ -12,6 +13,7 @@ if [ ! -d linux-$V ]; then
 fi
 export ARCH=arm CROSS_COMPILE=${CROSS_COMPILE:-arm-none-eabi-}
 make -C linux-$V f5l009_defconfig
-nice make -C linux-$V -j"${JOBS:-4}" Image
-cp linux-$V/arch/arm/boot/Image ../payloads/Image-f5l009
-echo "Kernel: payloads/Image-f5l009"
+make -C linux-$V -j"${JOBS:-$(nproc)}" zImage
+arm-none-eabi-gcc -mcpu=arm922t -nostdlib -Wl,-Ttext=0x01020000 -o ../payloads/flashboot.elf ../payloads/flashboot.S
+arm-none-eabi-objcopy -O binary ../payloads/flashboot.elf ../payloads/flashboot.bin
+python3 ../tools/mkflash.py linux-$V/arch/arm/boot/zImage ../payloads/firmware-f5l009.bin

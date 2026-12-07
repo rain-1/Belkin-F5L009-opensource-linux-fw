@@ -44,7 +44,7 @@ phase2:
     str     r0, [r2], #4
     subs    r3, r3, #1
     bne     1b
-    ldr     r6, =KERNEL_PA            @ default entry: zImage in place
+    ldr     r6, entry_pa              @ entry when image_len == 0 (zImage / flash image in place)
     ldr     r3, image_len
     cmp     r3, #0
     beq     3f
@@ -78,6 +78,8 @@ putc:                                 @ r0 = char; r4 = THR, r5 = LSR
     .align 2
 image_len:
     .word 0                                   @ patched by boot_linux.py
+entry_pa:
+    .word KERNEL_PA                           @ patched by boot_linux.py
 atags:
     .word 5, 0x54410001, 1, 4096, 0           @ ATAG_CORE
     .word 4, 0x54410002, 0x01000000, 0        @ ATAG_MEM: 16 MB at 0
