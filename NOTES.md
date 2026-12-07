@@ -306,3 +306,23 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
   /usr/sbin/cfg stores a "F5CF"+len+tar.gz there (paths from /etc/cfg.list), and S01config restores it at boot.
 - Size trims: SLOB, no wireless/inet_diag/coredump/AIO/fhandle/dnotify; vmcore-dmesg, getconf and libatomic removed.
   (SSH/dropbear was tried and dropped: +110 KB, not needed on a trusted LAN.)
+
+## GPIO / LEDs (static analysis, 2026-12-07)
+- Boot block reset (0x480): IOPD |= 0x70F8; IOPC = 0x888; IOPM = 0x7FF8 (GPIO 3–14 outputs); IOPD &= 0xE0FF (GPIO 8–12 low,
+  front LED on during early boot). At 0x804, before handing over to the firmware/loader: IOPD |= 0x1F00 (GPIO 8–12 high = off).
+  That's why our Linux starts with IOPD = 0xFFFF.
+- Shared Silex LED library (main 0x2F83CC.., loader 0x4751C..): LED object {mode, ..., reg=IOPD @+0x1c, mask=0x600 @+0x20,
+  on=0 @+0x24, off=0x600 @+0x28, state @+0x2c}; blink patterns via 0x2F843C(state, bits, nbits, ticks)
+  (0x2F84CC: 100 ms on/off; 0x2F8510: a 50 ms off-blip). Only created if IOPM bit 9 is set (LED fitted).
+  → GPIO 9 + 10 = Silex's generic "status LED". **On the F5L009 these light nothing** (checked on the hardware).
+- 0x2F8538(on): clears GPIO 8+11 (on=1) or sets them (on=0). Only caller: the WAN PHY monitor (0x3094BE) after printing
+  "100Base-TX / 100 / Full" on link-up. → **GPIO 8 + 11 = Ethernet link indication (jack LEDs, active-low).**
+- GPIO 12: low at reset, then high before the firmware runs; no stock code clears it. A live stock read showed 0xE0FF,
+  so something sets it low at runtime, through an unknown path. Unknown at first, so it was left alone (later found to be the front LED, see below). An LED blink test (which also pulsed
+  GPIO 12 low) made the bench PSU whine and draw more current; with everything high, the hub draws 0.743 A / 3.71 W.
+- GPIO 15 = reset button (input, low = pressed). GPIO 0–2 = PCI INTA–C inputs.
+- **Hardware-confirmed (2026-12-07):** GPIO 12 low → **green front LED** on. GPIO 8 + 11 low → **both Ethernet jack LEDs** on.
+  (The stock live value 0xE0FF = front LED + jack LEDs + the unused 9/10.) The PSU whine during the blink test was
+  just the front LED pulsing on GPIO 12; steady states are fine.
+- Implemented with leds-gpio: f5l009:green:power (GPIO 12, default-on), f5l009:lan-a/-b (GPIO 8/11, netdev trigger
+  on the eth0 link, set by /etc/init.d/S41leds). Running IOPD = 0xE6FF.

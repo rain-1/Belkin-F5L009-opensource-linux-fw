@@ -19,7 +19,7 @@
  
 --- a/arch/arm/configs/f5l009_defconfig
 +++ b/arch/arm/configs/f5l009_defconfig
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,80 @@
 +# CONFIG_BLOCK is not set
 +# CONFIG_KALLSYMS is not set
 +# CONFIG_INPUT is not set
@@ -31,7 +31,6 @@
 +CONFIG_BLK_DEV_INITRD=y
 +CONFIG_CC_OPTIMIZE_FOR_SIZE=y
 +CONFIG_EMBEDDED=y
-+CONFIG_SLAB=y
 +# CONFIG_MODULES is not set
 +CONFIG_ARCH_KS8695=y
 +# CONFIG_MACH_KS8695 is not set
@@ -93,8 +92,14 @@
 +# CONFIG_AIO is not set
 +# CONFIG_FHANDLE is not set
 +# CONFIG_DNOTIFY is not set
-+# CONFIG_SLAB is not set
 +CONFIG_SLOB=y
++CONFIG_NEW_LEDS=y
++CONFIG_LEDS_CLASS=y
++CONFIG_LEDS_GPIO=y
++CONFIG_LEDS_TRIGGERS=y
++CONFIG_LEDS_TRIGGER_TIMER=y
++CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
++CONFIG_LEDS_TRIGGER_NETDEV=y
 --- a/arch/arm/mach-ks8695/Kconfig
 +++ b/arch/arm/mach-ks8695/Kconfig
 @@ -9,6 +9,13 @@
@@ -123,7 +128,7 @@
  obj-$(CONFIG_MACH_LITE300)	+= board-sg.o
 --- a/arch/arm/mach-ks8695/board-f5l009.c
 +++ b/arch/arm/mach-ks8695/board-f5l009.c
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,180 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Belkin F5L009 Network USB Hub (Silex OEM): KS8695P + NEC uPD720101 (PCI USB 2.0, 5 ports).
@@ -149,6 +154,7 @@
 +#include <linux/mtd/physmap.h>
 +#include <linux/etherdevice.h>
 +#include <linux/io.h>
++#include <linux/leds.h>
 +
 +#include <asm/mach-types.h>
 +#include <asm/mach/arch.h>
@@ -216,6 +222,29 @@
 +};
 +
 +/*
++ * LEDs, all active-low (stock firmware analysis plus a test on the hardware, see NOTES.md):
++ *  - GPIO 12: green front LED. The Silex boot block lights it at reset; the stock firmware keeps it on.
++ *  - GPIO 8 + 11: the two Ethernet jack LEDs. Silex turns both on when the link comes up.
++ * GPIO 9 + 10 are driven by Silex's generic LED code but light nothing on this board: left alone.
++ */
++static struct gpio_led f5l009_leds[] = {
++	{ .name = "f5l009:green:power", .gpio = 12, .active_low = 1, .default_trigger = "default-on" },
++	{ .name = "f5l009:lan-a",       .gpio = 8,  .active_low = 1 },
++	{ .name = "f5l009:lan-b",       .gpio = 11, .active_low = 1 },
++};
++
++static struct gpio_led_platform_data f5l009_led_data = {
++	.leds		= f5l009_leds,
++	.num_leds	= ARRAY_SIZE(f5l009_leds),
++};
++
++static struct platform_device f5l009_led_device = {
++	.name		= "leds-gpio",
++	.id		= -1,
++	.dev		= { .platform_data = &f5l009_led_data },
++};
++
++/*
 + * The Silex recovery loader programs the WAN MAC address registers, but booting straight from flash nothing does.
 + * The address lives in the Silex settings sectors (EEP1 at flash 0x4000, EEP2 at 0x8000), stored bit-inverted at
 + * offset 2. Load it into the MAC registers, where ks8695net picks it up at probe time.
@@ -268,6 +297,7 @@
 +	f5l009_set_mac();
 +	ks8695_add_device_wan();	/* eth0: the only Ethernet jack */
 +	platform_device_register(&f5l009_flash);
++	platform_device_register(&f5l009_led_device);
 +}
 +
 +/* Reuses the KS8695 machine number (180); build with MACH_F5L009 and without MACH_KS8695. */

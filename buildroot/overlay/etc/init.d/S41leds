@@ -1,0 +1,9 @@
+#!/bin/sh
+# Ethernet jack LEDs follow the eth0 link, like the stock firmware. (Front LED: on, set by the kernel.)
+[ "$1" = start ] || exit 0
+for l in lan-a lan-b; do
+	d=/sys/class/leds/f5l009:$l
+	[ -d $d ] || continue
+	echo netdev > $d/trigger && echo eth0 > $d/device_name && echo 1 > $d/link
+done
+exit 0
