@@ -1,0 +1,17 @@
+#!/bin/sh
+# Send kernel messages to the LAN as UDP broadcasts (port 6666) once eth0 has an address, so crashes can be seen
+# without a serial cable. On a PC: tools/hub_log.py (or `nc -u -l 6666`).
+[ "$1" = start ] || exit 0
+ip=$(ip -4 addr show eth0 | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
+[ -n "$ip" ] || { echo "netconsole: eth0 has no address"; exit 0; }
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+t=/sys/kernel/config/netconsole/lan
+mkdir -p $t
+echo 0 > $t/enabled 2>/dev/null
+echo eth0 > $t/dev_name
+echo "$ip" > $t/local_ip
+echo 255.255.255.255 > $t/remote_ip
+echo ff:ff:ff:ff:ff:ff > $t/remote_mac
+echo 6666 > $t/remote_port
+echo 1 > $t/enabled && echo "netconsole: kernel log -> UDP broadcast port 6666"
+exit 0

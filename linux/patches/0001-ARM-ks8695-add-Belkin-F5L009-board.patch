@@ -19,7 +19,7 @@
  
 --- a/arch/arm/configs/f5l009_defconfig
 +++ b/arch/arm/configs/f5l009_defconfig
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,83 @@
 +# CONFIG_BLOCK is not set
 +# CONFIG_KALLSYMS is not set
 +# CONFIG_INPUT is not set
@@ -100,6 +100,9 @@
 +CONFIG_LEDS_TRIGGER_TIMER=y
 +CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
 +CONFIG_LEDS_TRIGGER_NETDEV=y
++CONFIG_NETCONSOLE=y
++CONFIG_NETCONSOLE_DYNAMIC=y
++CONFIG_CONFIGFS_FS=y
 --- a/arch/arm/mach-ks8695/Kconfig
 +++ b/arch/arm/mach-ks8695/Kconfig
 @@ -9,6 +9,13 @@

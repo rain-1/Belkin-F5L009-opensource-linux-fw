@@ -65,6 +65,11 @@ The root filesystem lives in RAM, so changes are lost at reboot. To keep files, 
 `/etc/cfg.list` (default: `/root`) and run `cfg save`. They're stored in the flash `config` block and restored at
 every boot. `cfg list` shows what's saved; `cfg erase` forgets it.
 
+## Kernel log over the network
+
+The hub broadcasts its kernel messages on UDP port 6666 once it has an address (netconsole). Watch them with
+`python3 tools/hub_log.py` (or `nc -u -l 6666`). It's handy for seeing crashes without a serial cable.
+
 ## Serial console
 
 3.3 V UART pads marked **T** and **R** on the board, **9600 8N1**. Use a 3.3 V USB-serial adapter; 5 V will damage
