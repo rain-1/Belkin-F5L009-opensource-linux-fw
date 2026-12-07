@@ -1,4 +1,22 @@
-diff -ruN a/arch/arm/configs/f5l009_defconfig b/arch/arm/configs/f5l009_defconfig
+--- a/arch/arm/boot/compressed/head.S
++++ b/arch/arm/boot/compressed/head.S
+@@ -731,6 +731,16 @@
+ 		str	r1, [r0], #4
+ 		add	r1, r1, #1048576
+ 		str	r1, [r0]
++#ifdef CONFIG_MACH_F5L009
++/*
++ * The KS8695 I/O block (UART, timers, ...) at 0x03F00000 lies inside the 256 MB treated as RAM above.
++ * Map that section uncached/unbuffered so the decompressor's UART output actually reaches the UART.
++ */
++		mov	r1, #0x03F00000
++		orr	r1, r1, #0x12		@ section, U/IMP bit
++		orr	r1, r1, #3 << 10	@ AP=11
++		str	r1, [r3, #0x03F << 2]
++#endif
+ 		mov	pc, lr
+ ENDPROC(__setup_mmu)
+ 
 --- a/arch/arm/configs/f5l009_defconfig
 +++ b/arch/arm/configs/f5l009_defconfig
 @@ -0,0 +1,63 @@
@@ -65,7 +83,6 @@ diff -ruN a/arch/arm/configs/f5l009_defconfig b/arch/arm/configs/f5l009_defconfi
 +CONFIG_USBIP_HOST=y
 +CONFIG_INITRAMFS_SOURCE="../../buildroot/output/images/rootfs.cpio"
 +CONFIG_INITRAMFS_COMPRESSION_NONE=y
-diff -ruN a/arch/arm/mach-ks8695/board-f5l009.c b/arch/arm/mach-ks8695/board-f5l009.c
 --- a/arch/arm/mach-ks8695/board-f5l009.c
 +++ b/arch/arm/mach-ks8695/board-f5l009.c
 @@ -0,0 +1,105 @@
@@ -174,34 +191,6 @@ diff -ruN a/arch/arm/mach-ks8695/board-f5l009.c b/arch/arm/mach-ks8695/board-f5l
 +	.init_time	= ks8695_timer_init,
 +	.restart	= ks8695_restart,
 +MACHINE_END
-diff -ruN a/arch/arm/mach-ks8695/include/mach/uncompress.h b/arch/arm/mach-ks8695/include/mach/uncompress.h
---- a/arch/arm/mach-ks8695/include/mach/uncompress.h
-+++ b/arch/arm/mach-ks8695/include/mach/uncompress.h
-@@ -17,6 +17,14 @@
- #include <linux/io.h>
- #include <mach/regs-uart.h>
- 
-+/*
-+ * The zImage decompressor maps 0..256 MB cacheable, which includes the UART at 0x03FFE000: its output would be
-+ * cached and later written back over the UART registers. On the F5L009 stay silent instead.
-+ */
-+#ifdef CONFIG_MACH_F5L009
-+static inline void putc(char c) { }
-+static inline void flush(void) { }
-+#else
- static inline void putc(char c)
- {
- 	while (!(__raw_readl((void __iomem*)KS8695_UART_PA + KS8695_URLS) & URLS_URTHRE))
-@@ -31,6 +39,8 @@
- 		barrier();
- }
- 
-+#endif
-+
- #define arch_decomp_setup()
- 
- #endif
-diff -ruN a/arch/arm/mach-ks8695/Kconfig b/arch/arm/mach-ks8695/Kconfig
 --- a/arch/arm/mach-ks8695/Kconfig
 +++ b/arch/arm/mach-ks8695/Kconfig
 @@ -9,6 +9,13 @@
@@ -218,7 +207,6 @@ diff -ruN a/arch/arm/mach-ks8695/Kconfig b/arch/arm/mach-ks8695/Kconfig
  config MACH_DSM320
  	bool "DSM-320 Wireless Media Player"
  	help
-diff -ruN a/arch/arm/mach-ks8695/Makefile b/arch/arm/mach-ks8695/Makefile
 --- a/arch/arm/mach-ks8695/Makefile
 +++ b/arch/arm/mach-ks8695/Makefile
 @@ -11,6 +11,7 @@

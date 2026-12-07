@@ -266,3 +266,17 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
 - Laptop: stock Debian `usbip list -r 10.42.0.174` lists both; `sudo tools/hub_attach.sh` attaches them via vhci-hcd:
   **works**. Log: captures/linux_boot2_rootfs.log (not in git).
 - Root login on serial: user root, no password (Buildroot default). TODO: set a password/ssh before any network exposure.
+
+## ★ Flash image (zImage) dress rehearsal from RAM (2026-12-07)
+- payloads/firmware-f5l009.bin = flashboot stub (≤0x200, "F5L9" at +4, zimage_len at +8), padded with 0xFF, then the zImage at +0x200.
+  Built by tools/mkflash.py. It is the exact content written to mtd3 "firmware" (flash 0x20000, boot block jumps to 0x01020000).
+- Two bugs found on hardware (the emulator ran clean both times):
+  1. Decompressor output was invisible, because __setup_mmu makes 0..256 MB cacheable, including I/O at 0x03FF0000.
+     Fix in head.S (CONFIG_MACH_F5L009): remap the 0x03F00000 section uncached after the RAM map. Stock putc works now.
+  2. "XZ-compressed data is corrupt": the image in RAM was correct (payloads/memsum.S + tools/memsum.py: the on-hub sum
+     matched the host sum), and the same failure happened with the D-cache off. Cause: the Silex loader leaves **KS8695 WAN
+     DMA running** (0x03FF6000 DTXC / 0x03FF6004 DRXC), so received frames were landing in RAM during decompression.
+     The shim and flash stub now write 0 to both registers first. After that, it boots to login.
+- With Linux running from the flash image: /proc/mtd shows the 4 partitions; the silex-* flags are 0x800 (read-only), firmware is 0xc00.
+  sha256 of /dev/mtd0..3 == the backup hashes (boot f96737db…, config 66d119f0…, loader 207fa29a…, stock fw 080f716f…).
+- tools/sercmd.py runs commands on the serial root shell via the logger capture file.

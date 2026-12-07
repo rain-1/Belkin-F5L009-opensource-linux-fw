@@ -21,6 +21,9 @@ _start:
     ldr     r1, =TMCON                @ stop timer0 (watchdog-capable) and timer1
     mov     r0, #0
     str     r0, [r1]
+    ldr     r1, =0x03FF6000           @ KS8695 WAN MAC: stop TX/RX DMA. The Silex loader leaves RX DMA running,
+    str     r0, [r1]                  @ so incoming packets would keep landing in RAM while Linux decompresses.
+    str     r0, [r1, #4]
     mcr     p15, 0, r0, c7, c10, 4    @ drain write buffer
     mcr     p15, 0, r0, c7, c7, 0     @ invalidate I+D caches (loader state is discarded)
     adr     r1, phase2

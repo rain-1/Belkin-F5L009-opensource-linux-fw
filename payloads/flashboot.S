@@ -1,10 +1,10 @@
-@ F5L009 flash boot stub: sits at flash offset 0x20000 ("firmware" partition), followed at +0x100 by a zImage.
+@ F5L009 flash boot stub: sits at flash offset 0x20000 ("firmware" partition), followed at +0x200 by a zImage.
 @ The Silex boot block jumps here (0x01020000, ARM, MMU off, SYS mode, IRQs off) when the reset button is not
 @ pressed and the first word here is not 0xFFFFFFFF. Position-independent: also testable from RAM.
 @ Copies the zImage to phys 0x00800000 (ascending copy, so overlapping is fine when running from RAM there),
 @ writes ATAGs at 0x100 and enters Linux with r0=0, r1=180 (MACH_TYPE_KS8695), r2=0x100.
     .arm
-    .equ ZIMAGE_OFF, 0x100
+    .equ ZIMAGE_OFF, 0x200
     .equ ZIMAGE_PA,  0x00800000
     .equ ATAGS_PA,   0x00000100
     .equ MACH_TYPE,  180
@@ -23,6 +23,9 @@ reset:
     ldr     r1, =TMCON
     mov     r0, #0
     str     r0, [r1]                  @ timers (incl. watchdog-capable T0) off
+    ldr     r1, =0x03FF6000           @ KS8695 WAN MAC: stop TX/RX DMA. The Silex loader leaves RX DMA running,
+    str     r0, [r1]                  @ so incoming packets would keep landing in RAM while Linux decompresses.
+    str     r0, [r1, #4]
     mrc     p15, 0, r1, c1, c0, 0     @ make sure MMU and caches are off
     bic     r1, r1, #0x1000
     bic     r1, r1, #0x0005
