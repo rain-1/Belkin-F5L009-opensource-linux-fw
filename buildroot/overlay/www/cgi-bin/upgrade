@@ -1,0 +1,18 @@
+#!/bin/sh
+# POST the raw firmware image (firmware-f5l009.bin) as the request body: it's written to flash with fwup, which
+# checks the format and size and verifies the flash afterwards. Reboot separately (/cgi-bin/reboot).
+echo "Content-Type: text/plain; charset=utf-8"
+echo
+[ "$REQUEST_METHOD" = POST ] || { echo "error: POST the firmware image"; exit 0; }
+len=${CONTENT_LENGTH:-0}
+part=$((0x$(sed -n 's/^mtd[0-9]*: \([0-9a-f]*\) .* "firmware"$/\1/p' /proc/mtd)))
+if [ "$len" -lt 65536 ] || [ "$len" -gt "$part" ]; then
+	echo "error: $len bytes is not a plausible firmware image (max $part)"
+	exit 0
+fi
+head -c "$len" > /tmp/fwup.bin
+got=$(wc -c < /tmp/fwup.bin)
+[ "$got" = "$len" ] || { echo "error: upload incomplete ($got of $len bytes)"; rm -f /tmp/fwup.bin; exit 0; }
+logger -t upgrade "web firmware upload, $len bytes"
+fwup flash /tmp/fwup.bin 2>&1
+rm -f /tmp/fwup.bin

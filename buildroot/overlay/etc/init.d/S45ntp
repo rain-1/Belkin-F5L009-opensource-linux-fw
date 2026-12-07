@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep the clock right: NTP server from DHCP if offered, else pool.ntp.org.
+case "$1" in
+start)
+	peers=""
+	for s in $(cat /var/run/ntpsrv 2>/dev/null) pool.ntp.org; do peers="$peers -p $s"; done
+	printf "Starting ntpd: "; ntpd $peers && echo OK || echo FAIL ;;
+stop) killall ntpd ;;
+esac

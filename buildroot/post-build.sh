@@ -11,3 +11,4 @@ rm -rf "$T"/usr/share/hwdata "$T"/usr/share/bash-completion
 rm -f  "$T"/usr/sbin/vmcore-dmesg "$T"/usr/bin/getconf "$T"/lib/libatomic.so*   # unused
 # Small helpers built from src/ with the Buildroot cross compiler.
 "$HOST_DIR"/bin/arm-linux-gcc -Os -s -Wall -o "$T"/usr/sbin/hubpower "$(dirname "$0")"/src/hubpower.c
+"$HOST_DIR"/bin/arm-linux-gcc -Os -s -Wall -o "$T"/usr/sbin/mdnsd "$(dirname "$0")"/src/mdnsd.c

@@ -16,13 +16,15 @@ sudo usbip attach -r f5l009 -b 1-5    # the device now shows up on your PC
 ## Features
 
 - **USB/IP server**: plug a device into the hub and it's shared within seconds; attach it from any Linux PC.
-- **Web status page** (`http://<hub>/`): devices per physical port, who's using them, and a **replug** button that
-  power-cycles a USB port, exactly like pulling the device out and plugging it back in.
-- **Network updates**: `tools/hub_update.py test` boots a new build from RAM (kexec); `flash` writes and verifies it.
+- **Web page** (`http://f5l009.local/`): every physical port with power and over-current status, who's using what, a
+  **replug** button that power-cycles a USB port, per-port power switches, renaming, and **firmware upload**.
+- **Found by name**: multicast DNS (`f5l009.local`, renameable).
+- **Network updates**: upload on the web page, or `tools/hub_update.py test` (boot from RAM via kexec) / `flash`.
+- **Unattended**: hardware watchdog, NTP clock, kernel log over the network (`tools/hub_log.py`).
 - **Safe to try**: the Silex boot code and recovery loader are never touched, so you can always get back.
 - LEDs work like stock (front LED, Ethernet link), a telnet shell, and a persistent config block.
 
-Under the hood: Linux 4.19 with a new board file, a few driver fixes (serial, decompressor), and a Buildroot
+Under the hood: Linux 4.19 with a new board file, a few driver fixes (serial, Ethernet, decompressor), and a Buildroot
 userland (BusyBox, usbip). Everything fits in the hub's 2 MB flash and 16 MB of RAM.
 
 ## Installing

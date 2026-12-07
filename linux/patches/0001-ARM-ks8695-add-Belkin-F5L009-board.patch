@@ -19,7 +19,7 @@
  
 --- a/arch/arm/configs/f5l009_defconfig
 +++ b/arch/arm/configs/f5l009_defconfig
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,86 @@
 +# CONFIG_BLOCK is not set
 +# CONFIG_KALLSYMS is not set
 +# CONFIG_INPUT is not set
@@ -38,7 +38,7 @@
 +CONFIG_AEABI=y
 +CONFIG_ZBOOT_ROM_TEXT=0x0
 +CONFIG_ZBOOT_ROM_BSS=0x0
-+CONFIG_CMDLINE="console=ttyAM0,9600 mem=16M earlyprintk loglevel=8"
++CONFIG_CMDLINE="console=ttyAM0,9600 mem=16M earlyprintk loglevel=8 panic=10"
 +CONFIG_PCI=y
 +CONFIG_NET=y
 +CONFIG_PACKET=y
@@ -103,6 +103,9 @@
 +CONFIG_NETCONSOLE=y
 +CONFIG_NETCONSOLE_DYNAMIC=y
 +CONFIG_CONFIGFS_FS=y
++CONFIG_WATCHDOG=y
++CONFIG_KS8695_WATCHDOG=y
++CONFIG_WATCHDOG_NOWAYOUT=y
 --- a/arch/arm/mach-ks8695/Kconfig
 +++ b/arch/arm/mach-ks8695/Kconfig
 @@ -9,6 +9,13 @@
@@ -312,6 +315,42 @@
 +	.init_time	= ks8695_timer_init,
 +	.restart	= ks8695_restart,
 +MACHINE_END
+--- a/drivers/net/ethernet/micrel/ks8695net.c
++++ b/drivers/net/ethernet/micrel/ks8695net.c
+@@ -1170,12 +1170,13 @@
+ 	struct ks8695_priv *ksp = netdev_priv(ndev);
+ 	int buff_n;
+ 	dma_addr_t dmap;
++	unsigned long flags;
+ 
+-	spin_lock_irq(&ksp->txq_lock);
++	spin_lock_irqsave(&ksp->txq_lock, flags);
+ 
+ 	if (ksp->tx_ring_used == MAX_TX_DESC) {
+ 		/* Somehow we got entered when we have no room */
+-		spin_unlock_irq(&ksp->txq_lock);
++		spin_unlock_irqrestore(&ksp->txq_lock, flags);
+ 		return NETDEV_TX_BUSY;
+ 	}
+ 
+@@ -1186,7 +1187,7 @@
+ 	dmap = dma_map_single(ksp->dev, skb->data, skb->len, DMA_TO_DEVICE);
+ 	if (unlikely(dma_mapping_error(ksp->dev, dmap))) {
+ 		/* Failed to DMA map this SKB, give it back for now */
+-		spin_unlock_irq(&ksp->txq_lock);
++		spin_unlock_irqrestore(&ksp->txq_lock, flags);
+ 		dev_dbg(ksp->dev, "%s: Could not map DMA memory for "\
+ 			"transmission, trying later\n", ndev->name);
+ 		return NETDEV_TX_BUSY;
+@@ -1218,7 +1219,7 @@
+ 	/* And update the next ring slot */
+ 	ksp->tx_ring_next_slot = (buff_n + 1) & MAX_TX_DESC_MASK;
+ 
+-	spin_unlock_irq(&ksp->txq_lock);
++	spin_unlock_irqrestore(&ksp->txq_lock, flags);
+ 	return NETDEV_TX_OK;
+ }
+ 
 --- a/drivers/tty/serial/serial_ks8695.c
 +++ b/drivers/tty/serial/serial_ks8695.c
 @@ -113,12 +113,21 @@

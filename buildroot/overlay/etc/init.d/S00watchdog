@@ -1,0 +1,6 @@
+#!/bin/sh
+# Hardware watchdog (KS8695 timer 0): reboot if userspace or the kernel stops feeding it for 60 s.
+# Kept running across kexec (fwup test) too: the next kernel's userspace starts feeding it again in ~10 s.
+case "$1" in
+start) [ -e /dev/watchdog ] && watchdog -T 60 -t 10 /dev/watchdog && echo "watchdog: armed (60 s)" ;;
+esac

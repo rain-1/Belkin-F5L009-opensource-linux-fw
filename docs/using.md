@@ -12,8 +12,10 @@ sudo modprobe vhci-hcd            # virtual USB host controller; add to /etc/mod
 
 ## Finding the hub
 
-The hub gets its address by DHCP and its hostname is `f5l009`. Look it up in your router's client list. Or, if your
-router registers DHCP hostnames in DNS, just use `f5l009`. The examples below use `HUB=192.168.1.50`.
+The hub gets its address by DHCP and announces itself by multicast DNS as **`f5l009.local`**, so on most Linux
+desktops (avahi / nss-mdns), macOS and Windows 10+ you can just use that name. Otherwise look it up in your router's
+client list. You can rename the hub on the status page (Settings); it's then `<name>.local`. The examples below use
+`HUB=f5l009.local`.
 
 ## Listing, attaching, detaching
 
@@ -33,19 +35,30 @@ a printer appears in CUPS, and so on.
   if it is already attached somewhere, possibly on this same PC (check `usbip port`).
 - **Unplugging at the hub** while attached: the PC sees an unplug, as with a local device.
 
-## Status page and replugging
+## Status page
 
-Open `http://<hub ip>/` in a browser. It shows:
+Open `http://f5l009.local/` (or the hub's IP) in a browser. It shows:
 - the hub's address, uptime and firmware
-- every USB device with its **physical port (1–5)** and whether it's available or in use
+- all five **physical ports (1–5)**: power, any **over-current** fault, the device plugged in and whether it's
+  available or in use
 - which PCs are connected
+- **Settings**: the hub's name (saved to flash, kept across reboots and updates)
+- **Firmware update**: upload a `firmware-f5l009.bin` and the hub checks it, writes it to flash, verifies it, and
+  offers to reboot
 
 Each device has a **replug** button. It switches that port's 5 V off for 2 seconds and back on, exactly like pulling
 the device out and plugging it back in. Useful for devices that hang or need a reset. The device is shared again
-automatically. A PC that had it attached sees it disconnect, and has to attach it again.
+automatically. A PC that had it attached sees it disconnect, and has to attach it again. **power off / on** switches
+a port off until you turn it back on (until the next reboot).
 
-From the hub's shell the same thing is `usbport <busid or port> replug`. `usbport <port> off` / `on` switches a
-port's power, and `usbport <busid> port` shows which socket a device is in.
+From the hub's shell the same things are `usbport <busid or port> replug|off|on`. `usbport <busid> port` shows
+which socket a device is in, and `usbport all status` shows power and over-current for every port.
+
+## Self-maintenance
+
+- **Watchdog:** the SoC's hardware watchdog reboots the hub if the system hangs for 60 s, and a kernel panic reboots
+  it after 10 s.
+- **Clock:** `ntpd` sets the time from the NTP server your DHCP server announces, or `pool.ntp.org` (needs internet).
 
 ## Windows
 

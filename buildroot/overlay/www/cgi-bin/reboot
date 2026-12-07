@@ -1,0 +1,7 @@
+#!/bin/sh
+# POST: reboot the hub (used after a firmware update).
+echo "Content-Type: text/plain"
+echo
+[ "$REQUEST_METHOD" = POST ] || { echo "error: POST to reboot"; exit 0; }
+echo "rebooting"
+setsid sh -c 'sleep 1; reboot' </dev/null >/dev/null 2>&1 &

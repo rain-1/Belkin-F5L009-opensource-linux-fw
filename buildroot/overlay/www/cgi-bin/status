@@ -1,5 +1,5 @@
 #!/bin/sh
-# Status page for the F5L009 open firmware (busybox httpd CGI). Refreshes itself every 5 s.
+# Status page for the F5L009 open firmware (busybox httpd CGI). The browser refreshes it in the background.
 esc() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
 rd() { [ -r "$1" ] && cat "$1" 2>/dev/null | esc; }
 hexip() {	# /proc/net/tcp little-endian hex address -> dotted quad
@@ -17,7 +17,7 @@ cat <<HTML
 body{font-family:system-ui,sans-serif;margin:2em auto;max-width:52em;padding:0 1em;color:#222}
 h1{font-size:1.4em} h2{font-size:1.1em;margin-top:1.6em}
 table{border-collapse:collapse;width:100%} td,th{text-align:left;padding:.35em .6em;border-bottom:1px solid #ddd}
-th{background:#f4f4f4} .free{color:#170} .used{color:#b50} .muted{color:#888} code{background:#f4f4f4;padding:0 .3em}
+th{background:#f4f4f4} .free{color:#170} .used{color:#b50} .muted{color:#888} code{background:#f4f4f4;padding:0 .3em} .bad{color:#c00;font-weight:bold}
 </style></head><body>
 <h1>Belkin F5L009 &middot; open firmware</h1>
 <div id="c">
@@ -29,27 +29,42 @@ th{background:#f4f4f4} .free{color:#170} .used{color:#b50} .muted{color:#888} co
 <tr><th>Firmware</th><td>Linux $(uname -r) $(uname -v | esc)</td></tr>
 </table>
 
-<h2>USB devices</h2>
-<table><tr><th>Port</th><th>Bus ID</th><th>Device</th><th>ID</th><th>Speed</th><th>State</th><th></th></tr>
+<h2>USB ports</h2>
+<table><tr><th>Port</th><th>Power</th><th>Device</th><th>Bus ID</th><th>Speed</th><th>State</th><th></th></tr>
 HTML
-n=0
+btn() { echo "<form method=post action=/cgi-bin/port style=display:inline;margin:0><input type=hidden name=b value=$1><button name=a value=$2 title='$3'>$4</button></form>"; }
+# Which devices sit on which physical port (devices behind an external hub are listed under its port).
 for d in /sys/bus/usb/devices/[0-9]*-*; do
 	b=${d##*/}
 	case "$b" in *:*) continue ;; esac
-	n=$((n + 1))
-	name="$(rd $d/manufacturer) $(rd $d/product)"
-	st=$(cat /sys/bus/usb/drivers/usbip-host/$b/usbip_status 2>/dev/null)
-	case "$st" in
-	1) state='<span class="free">available</span>' ;;
-	2) state='<span class="used">in use by a client</span>' ;;
-	3) state='<span class="used">error</span>' ;;
-	*) state='<span class="muted">not shared</span>' ;;
-	esac
-	btn() { echo "<button name=a value=$1 title='$2'>$1</button>"; }
-	echo "<tr><td>$(usbport $b port 2>/dev/null)</td><td><code>$b</code></td><td>${name# }</td><td>$(rd $d/idVendor):$(rd $d/idProduct)</td><td>$(rd $d/speed) Mb/s</td><td>$state</td>"
-	echo "<td><form method=post action=/cgi-bin/port style=margin:0><input type=hidden name=b value=$b>$(btn replug 'Unplug and replug: switches the port power off for 2 s')</form></td></tr>"
+	p=$(usbport $b port 2>/dev/null) || continue
+	eval "devs_$p=\"\$devs_$p $b\""
 done
-[ $n -gt 0 ] || echo '<tr><td colspan="7" class="muted">no devices plugged in</td></tr>'
+usbport all status | while read p st; do
+	eval "set -- $st"			# power=.. overcurrent=.. oc_count=..
+	eval "$1; $2; $3"
+	if [ "$power" = 1 ]; then pw=on; else pw='<span class="muted">off</span>'; fi
+	[ "$overcurrent" = 1 ] && pw="$pw <span class=\"bad\">OVER-CURRENT</span>"
+	[ "$oc_count" -gt 0 ] 2>/dev/null && pw="$pw <span class=\"muted\">($oc_count over-current events)</span>"
+	if [ "$power" = 1 ]; then pbtn=$(btn $p off 'Switch this port off' 'power off'); else pbtn=$(btn $p on 'Switch this port on' 'power on'); fi
+	devs=$(eval echo \$devs_$p)
+	if [ -z "$devs" ]; then
+		echo "<tr><td>$p</td><td>$pw</td><td class=\"muted\">empty</td><td></td><td></td><td></td><td>$pbtn</td></tr>"
+		continue
+	fi
+	for b in $devs; do
+		d=/sys/bus/usb/devices/$b
+		name=$(echo "$(rd $d/manufacturer) $(rd $d/product)" | sed "s/^ *//; s/  */ /g")
+		case "$(cat /sys/bus/usb/drivers/usbip-host/$b/usbip_status 2>/dev/null)" in
+		1) state='<span class="free">available</span>' ;;
+		2) state='<span class="used">in use by a client</span>' ;;
+		3) state='<span class="used">error</span>' ;;
+		*) state='<span class="muted">not shared</span>' ;;
+		esac
+		echo "<tr><td>$p</td><td>$pw</td><td>$name <span class=\"muted\">$(rd $d/idVendor):$(rd $d/idProduct)</span></td><td><code>$b</code></td><td>$(rd $d/speed) Mb/s</td><td>$state</td>"
+		echo "<td>$(btn $b replug 'Unplug and replug: switches the port power off for 2 s' replug) $pbtn</td></tr>"
+	done
+done
 echo '</table>'
 
 echo '<h2>Connected clients</h2><table><tr><th>Client</th><th>Connections</th></tr>'
@@ -65,6 +80,13 @@ cat <<HTML
 <p><code>sudo modprobe vhci-hcd</code><br><code>usbip list -r ${ip:-HUB}</code><br>
 <code>sudo usbip attach -r ${ip:-HUB} -b BUSID</code></p>
 </div>
+<h2>Settings</h2>
+<p><label>Hub name <input id="hn" value="$(hostname | esc)" pattern="[A-Za-z0-9-]{1,63}" size="20"></label>
+<button id="hs">Save</button> <span class="muted">reachable as <i>name</i>.local; kept across reboots and updates</span></p>
+<pre id="hsmsg" class="muted"></pre>
+<h2>Firmware update</h2>
+<p><input type="file" id="fw" accept=".bin"> <button id="up">Upload and flash</button> <button id="rb" hidden>Reboot now</button></p>
+<pre id="upmsg" class="muted"></pre>
 <script>
 // Refresh in the background and swap in only the new content, so the page never blanks.
 let busy = false;
@@ -77,18 +99,48 @@ async function update() {
 	} catch (e) { /* hub rebooting or unreachable: keep showing the last state */ }
 }
 setInterval(update, 3000);
-// Replug without leaving the page.
+// Port buttons post in the background too.
 document.addEventListener('submit', async (e) => {
 	e.preventDefault();
 	const f = e.target, b = e.submitter;
 	const body = new URLSearchParams(new FormData(f));
 	if (b && b.name) body.set(b.name, b.value);
 	busy = true;
-	if (b) { b.disabled = true; b.textContent = 'replugging\u2026'; }
+	if (b) { b.disabled = true; b.textContent = { replug: 'replugging', off: 'switching off', on: 'switching on' }[b.value] + '\u2026'; }
 	try { await fetch(f.action, { method: 'POST', body }); } catch (e) {}
 	busy = false;
 	update();
 });
+// Firmware upload: the hub checks and flashes the image (fwup), then offers a reboot.
+const msg = document.getElementById('upmsg'), rb = document.getElementById('rb'), up = document.getElementById('up');
+up.onclick = async () => {
+	const f = document.getElementById('fw').files[0];
+	if (!f) { msg.textContent = 'Choose firmware-f5l009.bin first.'; return; }
+	const data = new Uint8Array(await f.arrayBuffer());
+	if (String.fromCharCode(...data.slice(4, 8)) !== 'F5L9') { msg.textContent = f.name + ' is not an F5L009 firmware image.'; return; }
+	if (!confirm('Flash ' + f.name + ' (' + data.length + ' bytes) to the hub?')) return;
+	busy = true; up.disabled = true;
+	msg.textContent = 'Uploading and flashing, about a minute. Do not power off the hub\u2026';
+	try {
+		const r = await fetch('/cgi-bin/upgrade', { method: 'POST', body: data, headers: { 'Content-Type': 'application/octet-stream' } });
+		const t = await r.text();
+		msg.textContent = t;
+		if (t.includes('flashed and verified')) rb.hidden = false;
+	} catch (e) { msg.textContent = 'Upload failed: ' + e; }
+	busy = false; up.disabled = false;
+};
+document.getElementById('hs').onclick = async () => {
+	const m = document.getElementById('hsmsg');
+	try {
+		const r = await fetch('/cgi-bin/settings', { method: 'POST', body: new URLSearchParams({ h: document.getElementById('hn').value }) });
+		m.textContent = await r.text();
+	} catch (e) { m.textContent = 'failed: ' + e; }
+};
+rb.onclick = async () => {
+	rb.disabled = true;
+	try { await fetch('/cgi-bin/reboot', { method: 'POST' }); } catch (e) {}
+	msg.textContent = 'Rebooting. This page will update when the hub is back (about 30 s).';
+};
 </script>
 </body></html>
 HTML

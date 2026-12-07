@@ -1,0 +1,4 @@
+#!/bin/sh
+# Remember an NTP server offered by DHCP (option 42) for /etc/init.d/S45ntp.
+case "$1" in bound|renew) [ -n "$ntpsrv" ] && echo "$ntpsrv" > /var/run/ntpsrv ;; esac
+exit 0

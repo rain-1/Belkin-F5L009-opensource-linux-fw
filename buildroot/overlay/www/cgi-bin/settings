@@ -1,0 +1,16 @@
+#!/bin/sh
+# POST h=<hostname>: rename the hub (also its <name>.local mDNS name and DHCP hostname) and save it to flash.
+echo "Content-Type: text/plain; charset=utf-8"
+echo
+[ "$REQUEST_METHOD" = POST ] || { echo "error: POST h=<name>"; exit 0; }
+body=$(head -c "${CONTENT_LENGTH:-0}")
+h=$(echo "$body" | sed -n 's/^\(.*&\)\{0,1\}h=\([^&]*\).*$/\2/p' | tr 'A-Z' 'a-z')
+case "$h" in
+''|-*|*-|*[!a-z0-9-]*) echo "error: use 1-63 letters, digits and '-' (not at the ends)"; exit 0 ;;
+esac
+[ ${#h} -le 63 ] || { echo "error: name too long"; exit 0; }
+echo "$h" > /etc/hostname
+hostname "$h"
+killall -HUP mdnsd 2>/dev/null		# announce the new name now
+cfg save >/dev/null 2>&1 && echo "saved: the hub is now $h ($h.local)" || echo "error: could not save to flash"
+logger -t settings "hostname set to $h"

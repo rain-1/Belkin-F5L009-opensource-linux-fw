@@ -1,9 +1,9 @@
 #!/bin/sh
-# POST b=<busid>&a=replug -> usbport, then back to the status page.
+# POST b=<busid or port>&a=replug|on|off -> usbport, then back to the status page.
 body=$(head -c "${CONTENT_LENGTH:-0}")
 b=$(echo "$body" | sed -n 's/^.*b=\([0-9][0-9.-]*\).*$/\1/p')
 a=$(echo "$body" | sed -n 's/^.*a=\([a-z]*\).*$/\1/p')
 echo "Status: 303 See Other"
 echo "Location: /cgi-bin/status"
 echo
-case "$a" in replug) [ -n "$b" ] && usbport "$b" "$a" >/dev/null 2>&1 ;; esac
+case "$a" in replug|on|off) [ -n "$b" ] && usbport "$b" "$a" >/dev/null 2>&1 ;; esac

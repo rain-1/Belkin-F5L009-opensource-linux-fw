@@ -1,0 +1,8 @@
+#!/bin/sh
+# A (new) DHCP lease: point netconsole at it and re-announce our mDNS name.
+case "$1" in
+bound|renew)
+	/etc/init.d/S42netconsole start >/dev/null 2>&1
+	killall -HUP mdnsd 2>/dev/null ;;
+esac
+exit 0

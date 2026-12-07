@@ -1,0 +1,6 @@
+#!/bin/sh
+# Multicast DNS: answer for <hostname>.local (e.g. f5l009.local) on the LAN.
+case "$1" in
+start) printf "Starting mdnsd: "; start-stop-daemon -S -b -x /usr/sbin/mdnsd && echo OK || echo FAIL ;;
+stop) start-stop-daemon -K -x /usr/sbin/mdnsd ;;
+esac

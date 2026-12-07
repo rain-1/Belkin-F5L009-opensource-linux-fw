@@ -60,7 +60,8 @@ This makes the hub download the image from your PC and check its sha256. It then
 
 ## Updating later
 
-No button needed any more:
+No button needed any more. Easiest: open the hub's web page and upload the new `firmware-f5l009.bin` under
+*Firmware update*. Or from a PC with this repository:
 
 ```sh
 python3 tools/hub_update.py -H <hub ip> test     # boot a new image from RAM via kexec; a power cycle undoes it

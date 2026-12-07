@@ -3,4 +3,5 @@
 [ "$1" = start ] || exit 0
 
 /usr/sbin/cfg load
+hostname -F /etc/hostname	# a saved name (web page settings) replaces the default
 exit 0

@@ -1,8 +1,9 @@
 #!/bin/sh
-# usbport BUSID|PORT replug|off|on|port
+# usbport BUSID|PORT replug|off|on|port|status
 #   replug  real unplug/replug: switch the port's 5 V off for 2 s, then on again (device re-enumerates)
 #   off|on  switch the port's power
 #   port    print the physical port (1-5) of a device
+#   status  print "power=0|1 overcurrent=0|1 oc_count=N" for the port (usbport all status: every port)
 #
 # The NEC uPD720101 has one EHCI controller (PCI 01.2, ports 1-5) and two OHCI companions for full/low-speed devices.
 # The EHCI port routing table (HCSP-PORTROUTE = 0x1010) gives companion 01.0 ports 1,3,5 and companion 01.1 ports 2,4.
@@ -25,6 +26,11 @@ phys_port() {	# BUSID (e.g. 2-2 or 1-5.1) -> physical port 1-5
 	esac
 }
 
+if [ "$t" = all ]; then
+	for p in 1 2 3 4 5; do echo "$p $("$0" $p "$action")"; done
+	exit 0
+fi
+
 case "$t" in
 [1-5]) port=$t ;;
 *-*) [ -e /sys/bus/usb/devices/$t ] || die "no device $t"; port=$(phys_port $t) ;;
@@ -37,9 +43,18 @@ case $port in
 esac
 
 power() { hubpower $comp $1; hubpower $ehci $1; }
+field() { sed -n "s/.*$1=\([0-9]*\).*/\1/p"; }
+oc_count() {	# kernel's over-current counter for root hub port "BUS PORT"
+	cat /sys/bus/usb/devices/$1-0:1.0/usb$1-port$2/over_current_count 2>/dev/null || echo 0
+}
 
 case "$action" in
 port)   echo $port ;;
+status)
+	e=$(hubpower $ehci status); c=$(hubpower $comp status)
+	pw=$(( $(echo "$e" | field power) | $(echo "$c" | field power) ))
+	oc=$(( $(echo "$e" | field overcurrent) | $(echo "$c" | field overcurrent) ))
+	echo "power=$pw overcurrent=$oc oc_count=$(( $(oc_count $ehci) + $(oc_count $comp) ))" ;;
 off|on) logger -t usbport "port $port power $action"; power $action ;;
 replug)
 	logger -t usbport "replug port $port"
