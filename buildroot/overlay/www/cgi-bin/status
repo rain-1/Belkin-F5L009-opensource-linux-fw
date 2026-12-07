@@ -10,7 +10,7 @@ ip=$(ip -4 addr show eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
 echo "Content-Type: text/html; charset=utf-8"
 echo
 cat <<HTML
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
+<!DOCTYPE html><html><head><meta charset="utf-8"><noscript><meta http-equiv="refresh" content="5"></noscript>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>$(hostname) status</title>
 <style>
@@ -20,6 +20,7 @@ table{border-collapse:collapse;width:100%} td,th{text-align:left;padding:.35em .
 th{background:#f4f4f4} .free{color:#170} .used{color:#b50} .muted{color:#888} code{background:#f4f4f4;padding:0 .3em}
 </style></head><body>
 <h1>Belkin F5L009 &middot; open firmware</h1>
+<div id="c">
 <table>
 <tr><th>Hostname</th><td>$(hostname | esc)</td></tr>
 <tr><th>Address</th><td>${ip:-none} &middot; MAC $(rd /sys/class/net/eth0/address) &middot; link $(rd /sys/class/net/eth0/speed) Mb/s $(rd /sys/class/net/eth0/duplex)</td></tr>
@@ -63,5 +64,31 @@ cat <<HTML
 <h2>Use a device from Linux</h2>
 <p><code>sudo modprobe vhci-hcd</code><br><code>usbip list -r ${ip:-HUB}</code><br>
 <code>sudo usbip attach -r ${ip:-HUB} -b BUSID</code></p>
+</div>
+<script>
+// Refresh in the background and swap in only the new content, so the page never blanks.
+let busy = false;
+async function update() {
+	if (busy) return;
+	try {
+		const r = await fetch(location.pathname, { cache: 'no-store' });
+		const n = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('c');
+		if (n && !busy) document.getElementById('c').replaceWith(n);
+	} catch (e) { /* hub rebooting or unreachable: keep showing the last state */ }
+}
+setInterval(update, 3000);
+// Replug without leaving the page.
+document.addEventListener('submit', async (e) => {
+	e.preventDefault();
+	const f = e.target, b = e.submitter;
+	const body = new URLSearchParams(new FormData(f));
+	if (b && b.name) body.set(b.name, b.value);
+	busy = true;
+	if (b) { b.disabled = true; b.textContent = 'replugging\u2026'; }
+	try { await fetch(f.action, { method: 'POST', body }); } catch (e) {}
+	busy = false;
+	update();
+});
+</script>
 </body></html>
 HTML
