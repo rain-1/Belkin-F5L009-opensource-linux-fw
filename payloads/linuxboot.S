@@ -1,7 +1,7 @@
 @ Boot shim: hand the KS8695 from the Silex recovery loader to a Linux zImage already loaded in RAM.
 @ Loaded/run at 0x02F00000 (uncached alias of phys 0x00F00000) by FLDP cmd 10/11.
 @ Kernel image must already be at phys 0x00800000 (written via alias 0x02800000).
-@ If IMAGE_LEN (patched into the word at `image_len`) is non-zero, it is an uncompressed Image: copy it to
+@ If IMAGE_LEN (header word at +8) is non-zero, it is an uncompressed Image: copy it to
 @ phys 0x8000 (TEXT_OFFSET) with caches off and jump there. If zero, jump to the zImage at 0x00800000.
     .arm
     .equ KERNEL_PA,  0x00800000
@@ -13,6 +13,13 @@
     .equ UART_LSR,   0x03FFE014
     .global _start
 _start:
+    b       start
+    .ascii  "F5RB"                    @ header, patched by tools/boot_linux.py (no toolchain needed):
+image_len:
+    .word 0                           @ +8:  Image length, or 0 for a zImage / flash image run in place
+entry_pa:
+    .word KERNEL_PA                   @ +12: physical entry point when image_len == 0
+start:
     msr     cpsr_c, #0xD3             @ SVC mode, IRQ+FIQ off
     ldr     r4, =UART_THR
     ldr     r5, =UART_LSR
@@ -79,10 +86,6 @@ putc:                                 @ r0 = char; r4 = THR, r5 = LSR
     bx      lr
 
     .align 2
-image_len:
-    .word 0                                   @ patched by boot_linux.py
-entry_pa:
-    .word KERNEL_PA                           @ patched by boot_linux.py
 atags:
     .word 5, 0x54410001, 1, 4096, 0           @ ATAG_CORE
     .word 4, 0x54410002, 0x01000000, 0        @ ATAG_MEM: 16 MB at 0

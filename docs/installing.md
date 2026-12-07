@@ -7,7 +7,9 @@ always there to RAM-boot or re-flash the hub, whatever is in the rest of the fla
 You need:
 - A Linux PC with an Ethernet port, on the same network segment as the hub (a direct cable works if the PC runs a
   DHCP server, e.g. a NetworkManager "Shared to other computers" connection).
-- `payloads/firmware-f5l009.bin`, built as described in [building.md](building.md).
+- This repository (for the tools), and the firmware: either download `firmware-f5l009.bin` and `linuxboot.bin` from
+  the [latest release](https://github.com/rain-1/Belkin-F5L009-opensource-linux-fw/releases/latest) into
+  `payloads/`, or build them yourself ([building.md](building.md)).
 - Optional: a 3.3 V USB-serial adapter on the board's T/R pads ([using.md](using.md#serial-console)) to watch it boot.
 - Python 3, plus a copy of it with raw-socket rights for the recovery-loader tools:
   ```sh

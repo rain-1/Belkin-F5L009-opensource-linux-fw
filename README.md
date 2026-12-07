@@ -27,7 +27,8 @@ userland (BusyBox, usbip). Everything fits in the hub's 2 MB flash and 16 MB of 
 
 ## Installing
 
-**No soldering or serial cable needed.** You need the hub, an Ethernet cable and a Linux PC:
+**No soldering or serial cable needed.** You need the hub, an Ethernet cable, a Linux PC and the firmware image from
+the [latest release](https://github.com/rain-1/Belkin-F5L009-opensource-linux-fw/releases/latest):
 
 1. Back up your flash over the network, using the stock firmware's hidden debug shell.
 2. Hold the reset button while powering on (release after about 1 s) to enter the Silex recovery loader.
