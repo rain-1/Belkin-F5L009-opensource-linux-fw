@@ -1,0 +1,28 @@
+# Vendor material (Belkin/Silex copyright) - never commit: download/dump your own
+fw/
+extract/
+*.exe
+*.zip
+*.VUP
+*.vup
+# Personal data: captures/logs contain network details, photos are of a specific unit
+captures/
+photos/
+# Local tooling
+.venv/
+.rawpython
+__pycache__/
+# Build products and downloaded sources
+payloads/*.bin
+payloads/*.elf
+payloads/Image-*
+payloads/zImage-*
+linux/linux-*/
+linux/*.tar.xz
+linux/sha256sums.asc
+linux/build.log
+buildroot/buildroot-*/
+buildroot/buildroot-*.tar.xz*
+buildroot/dl/
+buildroot/output/
+buildroot/build.log

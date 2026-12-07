@@ -1,0 +1,22 @@
+#!/bin/sh
+# Share every USB device plugged into the hub over USB/IP (TCP 3240).
+# On a Linux PC:  usbip list -r <hub-ip>  then  sudo usbip attach -r <hub-ip> -b <busid>
+case "$1" in
+start)
+	printf "Starting usbipd: "
+	usbipd -D && echo OK || echo FAIL
+	# Auto-bind: export any newly plugged device (usbip list -l already skips hubs).
+	(
+		while true; do
+			for b in $(usbip list -p -l 2>/dev/null | sed -n 's/^busid=\([^#]*\)#.*/\1/p'); do
+				[ -e /sys/bus/usb/drivers/usbip-host/$b ] && continue
+				usbip bind -b "$b" >/dev/null 2>&1 && logger -t usbip "exported $b"
+			done
+			sleep 3
+		done
+	) </dev/null >/dev/null 2>&1 &
+	;;
+stop)
+	killall usbipd
+	;;
+esac
