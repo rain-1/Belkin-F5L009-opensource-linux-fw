@@ -58,7 +58,7 @@ class Telnet:
             m = re.search(r'__RC(\d+)__', out)
             if m:
                 body = out[:m.start()].replace('\r', '')
-                k = body.find('$?__"')                  # end of the echoed (possibly wrapped) command line
+                k = body.rfind('?__"')                   # end of the echoed (possibly wrapped) command line
                 body = body[body.find('\n', k) + 1:] if k >= 0 else body
                 return int(m.group(1)), body.rstrip()
         raise TimeoutError(f'no answer to {cmd!r}')

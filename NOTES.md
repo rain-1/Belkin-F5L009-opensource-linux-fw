@@ -326,3 +326,16 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
   just the front LED pulsing on GPIO 12; steady states are fine.
 - Implemented with leds-gpio: f5l009:green:power (GPIO 12, default-on), f5l009:lan-a/-b (GPIO 8/11, netdev trigger
   on the eth0 link, set by /etc/init.d/S41leds). Running IOPD = 0xE6FF.
+
+## Status page + per-port power (2026-12-07)
+- busybox httpd on :80, /www/cgi-bin/status (also index.cgi for `/`). In 16 MB, `fwup test` must delete the .bin
+  once the zImage is extracted: with both copies in tmpfs, kexec got OOM-killed.
+- NEC uPD720101 EHCI (PCI 01.2, BAR 0x64002000): HCSPARAMS 0x2395 = 5 ports, **PPC=1**, PRR=1, 2 companions.
+  HCSP-PORTROUTE (cap+0x0C) = 0x00001010 → OHCI 01.0 owns EHCI ports 1,3,5 (its ports 1-3); OHCI 01.1 owns 2,4 (its 1-2).
+  OHCI (01.0 BAR 0x64000000): RhDescriptorA 0x0F000903 (PSM = per-port switching), RhDescriptorB 0x000E0000.
+- **Physical port power is switchable** (the board wires it). For full/low-speed devices, power belongs to the owning OHCI
+  port: an EHCI ClearPortFeature(POWER) on a companion-owned port does nothing at the time, but leaves EHCI PP=0.
+  The device then can't come back after it disconnects (ownership returns to EHCI, which is unpowered).
+  Correct replug: power off OHCI port + EHCI port, wait 2 s, EHCI on, then OHCI on. buildroot/src/hubpower.c sends the
+  hub-class Set/ClearPortFeature(PORT_POWER) via usbfs to the root hub; /usr/sbin/usbport maps bus IDs to ports.
+- The kernel itself also uses it ("usb2-port2: attempt power cycle" when enumeration fails repeatedly).

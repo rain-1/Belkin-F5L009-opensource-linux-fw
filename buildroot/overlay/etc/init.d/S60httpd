@@ -1,0 +1,6 @@
+#!/bin/sh
+# Status page on port 80 (/www, CGI in /www/cgi-bin).
+case "$1" in
+start) printf "Starting httpd: "; httpd -h /www && echo OK || echo FAIL ;;
+stop)  killall httpd ;;
+esac

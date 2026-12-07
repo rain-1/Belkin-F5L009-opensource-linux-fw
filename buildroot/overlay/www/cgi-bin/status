@@ -1,0 +1,67 @@
+#!/bin/sh
+# Status page for the F5L009 open firmware (busybox httpd CGI). Refreshes itself every 5 s.
+esc() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+rd() { [ -r "$1" ] && cat "$1" 2>/dev/null | esc; }
+hexip() {	# /proc/net/tcp little-endian hex address -> dotted quad
+	h=$1; echo "$((0x${h:6:2})).$((0x${h:4:2})).$((0x${h:2:2})).$((0x${h:0:2}))"
+}
+ip=$(ip -4 addr show eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
+
+echo "Content-Type: text/html; charset=utf-8"
+echo
+cat <<HTML
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$(hostname) status</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2em auto;max-width:52em;padding:0 1em;color:#222}
+h1{font-size:1.4em} h2{font-size:1.1em;margin-top:1.6em}
+table{border-collapse:collapse;width:100%} td,th{text-align:left;padding:.35em .6em;border-bottom:1px solid #ddd}
+th{background:#f4f4f4} .free{color:#170} .used{color:#b50} .muted{color:#888} code{background:#f4f4f4;padding:0 .3em}
+</style></head><body>
+<h1>Belkin F5L009 &middot; open firmware</h1>
+<table>
+<tr><th>Hostname</th><td>$(hostname | esc)</td></tr>
+<tr><th>Address</th><td>${ip:-none} &middot; MAC $(rd /sys/class/net/eth0/address) &middot; link $(rd /sys/class/net/eth0/speed) Mb/s $(rd /sys/class/net/eth0/duplex)</td></tr>
+<tr><th>Uptime</th><td>$(uptime | sed 's/^ *//' | esc)</td></tr>
+<tr><th>Memory</th><td>$(free | awk '/Mem:/{printf "%d KB free of %d KB", $4, $2}')</td></tr>
+<tr><th>Firmware</th><td>Linux $(uname -r) $(uname -v | esc)</td></tr>
+</table>
+
+<h2>USB devices</h2>
+<table><tr><th>Port</th><th>Bus ID</th><th>Device</th><th>ID</th><th>Speed</th><th>State</th><th></th></tr>
+HTML
+n=0
+for d in /sys/bus/usb/devices/[0-9]*-*; do
+	b=${d##*/}
+	case "$b" in *:*) continue ;; esac
+	n=$((n + 1))
+	name="$(rd $d/manufacturer) $(rd $d/product)"
+	st=$(cat /sys/bus/usb/drivers/usbip-host/$b/usbip_status 2>/dev/null)
+	case "$st" in
+	1) state='<span class="free">available</span>' ;;
+	2) state='<span class="used">in use by a client</span>' ;;
+	3) state='<span class="used">error</span>' ;;
+	*) state='<span class="muted">not shared</span>' ;;
+	esac
+	btn() { echo "<button name=a value=$1 title='$2'>$1</button>"; }
+	echo "<tr><td>$(usbport $b port 2>/dev/null)</td><td><code>$b</code></td><td>${name# }</td><td>$(rd $d/idVendor):$(rd $d/idProduct)</td><td>$(rd $d/speed) Mb/s</td><td>$state</td>"
+	echo "<td><form method=post action=/cgi-bin/port style=margin:0><input type=hidden name=b value=$b>$(btn replug 'Unplug and replug: switches the port power off for 2 s')</form></td></tr>"
+done
+[ $n -gt 0 ] || echo '<tr><td colspan="7" class="muted">no devices plugged in</td></tr>'
+echo '</table>'
+
+echo '<h2>Connected clients</h2><table><tr><th>Client</th><th>Connections</th></tr>'
+clients=$(awk 'NR>1 && $4=="01" && $2 ~ /:0CA8$/ {split($3,a,":"); print a[1]}' /proc/net/tcp | sort | uniq -c)
+if [ -n "$clients" ]; then
+	echo "$clients" | while read cnt h; do echo "<tr><td>$(hexip $h)</td><td>$cnt</td></tr>"; done
+else
+	echo '<tr><td colspan="2" class="muted">none</td></tr>'
+fi
+cat <<HTML
+</table>
+<h2>Use a device from Linux</h2>
+<p><code>sudo modprobe vhci-hcd</code><br><code>usbip list -r ${ip:-HUB}</code><br>
+<code>sudo usbip attach -r ${ip:-HUB} -b BUSID</code></p>
+</body></html>
+HTML

@@ -33,6 +33,20 @@ a printer appears in CUPS, and so on.
   if it is already attached somewhere, possibly on this same PC (check `usbip port`).
 - **Unplugging at the hub** while attached: the PC sees an unplug, as with a local device.
 
+## Status page and replugging
+
+Open `http://<hub ip>/` in a browser. It shows:
+- the hub's address, uptime and firmware
+- every USB device with its **physical port (1–5)** and whether it's available or in use
+- which PCs are connected
+
+Each device has a **replug** button. It switches that port's 5 V off for 2 seconds and back on, exactly like pulling
+the device out and plugging it back in. Useful for devices that hang or need a reset. The device is shared again
+automatically. A PC that had it attached sees it disconnect, and has to attach it again.
+
+From the hub's shell the same thing is `usbport <busid or port> replug`. `usbport <port> off` / `on` switches a
+port's power, and `usbport <busid> port` shows which socket a device is in.
+
 ## Windows
 
 The protocol is standard USB/IP, so [usbip-win2](https://github.com/vadimgrn/usbip-win2) should work as the client.

@@ -17,6 +17,7 @@ echo "fwup: image $size bytes, sha256 $sum"
 case "$mode" in
 test)
 	dd if=$F of=/tmp/fwup.zImage bs=512 skip=1 2>/dev/null	# zImage follows the 0x200-byte flash stub
+	rm -f $F		# 16 MB of RAM: keep only one copy of the image around while kexec loads it
 	kexec -l /tmp/fwup.zImage --atags --command-line="$(cat /proc/cmdline)" || die "kexec load failed"
 	echo "fwup: booting new image from RAM"
 	sync
