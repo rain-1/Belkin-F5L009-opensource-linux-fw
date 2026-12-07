@@ -1,0 +1,57 @@
+# Using the hub
+
+With the open firmware installed, the F5L009 is a standard **USB/IP** server (TCP port 3240). Any Linux PC can use
+its USB ports with the stock `usbip` tools. No vendor driver or custom client is needed.
+
+## One-time setup on the PC
+
+```sh
+sudo apt install usbip            # Debian/Ubuntu (Fedora: usbip-utils, Arch: usbip)
+sudo modprobe vhci-hcd            # virtual USB host controller; add to /etc/modules to load at boot
+```
+
+## Finding the hub
+
+The hub gets its address by DHCP and its hostname is `f5l009`. Look it up in your router's client list. Or, if your
+router registers DHCP hostnames in DNS, just use `f5l009`. The examples below use `HUB=192.168.1.50`.
+
+## Listing, attaching, detaching
+
+```sh
+usbip list -r $HUB                       # what the hub is sharing
+sudo usbip attach -r $HUB -b 1-5         # attach one device by bus ID (first column of the list)
+sudo tools/hub_attach.sh $HUB            # or attach everything the hub shares
+usbip port                               # devices attached to this PC, with their local port numbers
+sudo usbip detach -p 0                   # give a device back (port number from `usbip port`)
+```
+
+An attached device behaves as if it were plugged into the PC: a USB stick shows up in `lsblk`, a keyboard types,
+a printer appears in CUPS, and so on.
+
+- **Hot-plug:** devices plugged into the hub are shared automatically within about 3 seconds.
+- **One PC at a time:** a device can be attached to only one PC. `usbip attach` reports the device as *busy*
+  if it is already attached somewhere, possibly on this same PC (check `usbip port`).
+- **Unplugging at the hub** while attached: the PC sees an unplug, as with a local device.
+
+## Windows
+
+The protocol is standard USB/IP, so [usbip-win2](https://github.com/vadimgrn/usbip-win2) should work as the client.
+This hasn't been tested yet; reports are welcome.
+
+## Security
+
+There is **no authentication** yet: anyone who can reach port 3240 can attach the hub's devices, and the serial
+console logs in as `root` without a password. Only use it on a network you trust.
+
+## Serial console
+
+3.3 V UART pads marked **T** and **R** on the board, **9600 8N1**. Use a 3.3 V USB-serial adapter; 5 V will damage
+the SoC. Connect adapter RX to T, TX to R, and GND to GND. Log in as `root`.
+
+Useful commands on the hub:
+
+```sh
+usbip list -l                 # local devices and their bus IDs
+cat /proc/mtd                 # flash partitions
+logread                       # system log (includes "exported <busid>" from the auto-bind script)
+```

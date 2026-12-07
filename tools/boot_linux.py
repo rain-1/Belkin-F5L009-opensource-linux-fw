@@ -8,7 +8,7 @@ import sys, time, struct, subprocess
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
 import fldp, fldp_run
 ROOT = __file__.rsplit('/', 2)[0]
-zimg = open(sys.argv[1] if len(sys.argv) > 1 else ROOT + '/payloads/Image-f5l009', 'rb').read()
+zimg = open(sys.argv[1] if len(sys.argv) > 1 else ROOT + '/payloads/firmware-f5l009.bin', 'rb').read()
 shim = bytearray(open(ROOT + '/payloads/linuxboot.bin', 'rb').read())
 is_zimage = struct.unpack('<I', zimg[0x24:0x28])[0] == 0x016F2818       # zImage magic
 is_zimage |= zimg[4:8] == b'F5L9'          # flash firmware image (stub + zImage): also run in place at 0x00800000

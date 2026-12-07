@@ -2,7 +2,8 @@
 """Open the hidden DISH debug shell over telnet (Ctrl-_ = 0x1F after login) and run commands.
 usage: dish.py "CMD1" "CMD2" ...   (read-only commands only, please)"""
 import socket, time, sys
-HUB = '10.42.0.174'
+import os
+HUB = os.environ.get('HUB_IP', '10.42.0.174')
 class Dish:
     def __init__(self, host=HUB):
         self.s = socket.create_connection((host, 23), timeout=5); self.s.settimeout(0.3)

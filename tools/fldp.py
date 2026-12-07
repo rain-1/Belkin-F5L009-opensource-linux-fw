@@ -14,15 +14,31 @@ Only read-only commands are implemented here (see NOTES.md for the full map):
 Needs CAP_NET_RAW (raw AF_PACKET socket).
 usage: fldp.py browse | status"""
 import socket, struct, sys, time
-IFACE, ETYPE = 'enp0s31f6', 0x8813
-HUB = bytes.fromhex('001cdf000000')
+import os
+IFACE, ETYPE = os.environ.get('HUB_IFACE', 'enp0s31f6'), 0x8813
+HUB = bytes.fromhex(os.environ['HUB_MAC'].replace(':', '')) if os.environ.get('HUB_MAC') else None  # None: find by BROWSE
 
 def open_sock():
     s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(ETYPE))
     s.bind((IFACE, ETYPE)); s.settimeout(0.3)
     return s, s.getsockname()[4]
 
-def xfer(s, me, cmd, args=b'', timeout=2.0, dst=HUB):
+def discover(s, me):
+    """Broadcast BROWSE (cmd 1) and return the MAC of the first hub that answers."""
+    global HUB
+    if HUB is None:
+        for _ in range(5):
+            src, _r = xfer(s, me, 1, dst=b'\xff' * 6)
+            if src:
+                HUB = src
+                break
+        else:
+            raise SystemExit('no hub answered BROWSE: is it in recovery mode, and is HUB_IFACE right?')
+    return HUB
+
+def xfer(s, me, cmd, args=b'', timeout=2.0, dst=None):
+    if dst is None:
+        dst = discover(s, me)
     frame = dst + me + struct.pack('>HH', ETYPE, cmd) + args
     s.send(frame.ljust(60, b'\0'))
     end = time.time() + timeout

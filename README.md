@@ -19,7 +19,8 @@ protocol, so any Linux PC can use them with the stock `usbip` client. No custom 
 | **Linux 4.19 boots from RAM**: PCI, EHCI/OHCI (5 ports), Ethernet all detected | done |
 | Buildroot userland (BusyBox, eudev, usbip) + auto-exporting `usbipd` | done |
 | **USB devices on the hub usable from a Linux PC with stock `usbip attach`** | **works** |
-| Writing Linux to flash, keeping the Silex recovery loader as a safety net | planned |
+| **Linux installed in flash**, boots standalone; Silex recovery loader kept as a safety net | **works** |
+| Network updates, serial console fix, authentication | in progress |
 
 Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
 
@@ -27,20 +28,24 @@ Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
 
 - `tools/`: Python tools: firmware unpacker, emulator, disassembly helpers, JCP client (stock config protocol),
   DISH debug-shell client and flash dumper, FLDP (recovery-loader protocol) client, RAM loader, Linux RAM-boot.
-- `payloads/`: bare-metal ARM code run on the hub (hello world, Linux boot shim).
+- `payloads/`: bare-metal ARM code run on the hub (flash boot stub, RAM-boot shim, test programs).
 - `linux/`: kernel patch (board support `board-f5l009.c`, defconfig) for Linux 4.19.325, and `build.sh`.
 - `buildroot/`: Buildroot defconfig, root filesystem overlay, and `build.sh`.
+- `docs/`: user documentation.
 
-## Booting Linux on the hub (RAM only, flash untouched)
+## Documentation
 
-1. Build: `buildroot/build.sh`, then `linux/build.sh`. Needs `arm-none-eabi-gcc` (Debian `gcc-arm-none-eabi`).
-2. Serial console (optional but recommended): 3.3 V UART pads **T**/**R** on the board, 9600 8N1.
-3. Recovery mode: hold the reset button while powering on, release after about 1 s. (Holding about 5 s instead
-   boots the stock firmware **and resets its settings**.)
-4. Give a Python copy raw-socket rights once: `cp /usr/bin/python3 .rawpython && sudo setcap cap_net_raw+ep .rawpython`
-5. `./.rawpython -I tools/boot_linux.py` (edit `IFACE` in `tools/fldp.py` to your Ethernet interface).
+- [docs/using.md](docs/using.md): using the hub from a Linux PC (`usbip attach`), serial console
+- [docs/installing.md](docs/installing.md): backing up, test-booting from RAM, writing to flash, going back to stock
+- [docs/building.md](docs/building.md): building the firmware image from source
 
-A power cycle always returns the hub to the stock firmware.
+Quick taste, once installed:
+
+```sh
+sudo modprobe vhci-hcd
+usbip list -r f5l009
+sudo usbip attach -r f5l009 -b 1-5
+```
 
 ## License
 
