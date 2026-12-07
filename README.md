@@ -1,58 +1,71 @@
-# Open firmware for the Belkin F5L009 Network USB Hub
+# Open-source Linux firmware for the Belkin F5L009 Network USB Hub
 
-Reverse engineering and open-source firmware for the **Belkin F5L009** "Network USB Hub", a rebadged
-Silex device (Micrel **KS8695P** ARM922T SoC, **NEC µPD720101** PCI USB 2.0 host, 2 MB NOR flash, 16 MB SDRAM,
-5 USB ports, 10/100 Ethernet).
+The Belkin F5L009 is a 5-port "Network USB Hub" from around 2008, a rebadged Silex device. Its stock firmware shares USB
+devices over the network with a proprietary protocol and Windows/macOS-only drivers that are long abandoned.
 
-The stock firmware shares USB devices over the network with a proprietary protocol and Windows/macOS drivers only.
-The goal here: run **mainline Linux** on the hub and share its USB ports with the **standard Linux USB/IP**
-protocol, so any Linux PC can use them with the stock `usbip` client. No custom PC driver needed.
-
-## Status
-
-| | |
-|---|---|
-| Stock firmware unpacked (.VUP format, LZ loader, CREAM RTOS) | done |
-| Hidden debug shell (Telnet + Ctrl-_) and full flash backup over the network | done |
-| Recovery loader: serial console, raw-Ethernet flashing protocol (EtherType 0x8813) mapped | done |
-| Run our own code from RAM (no flashing) | done |
-| **Linux 4.19 boots from RAM**: PCI, EHCI/OHCI (5 ports), Ethernet all detected | done |
-| Buildroot userland (BusyBox, eudev, usbip) + auto-exporting `usbipd` | done |
-| **USB devices on the hub usable from a Linux PC with stock `usbip attach`** | **works** |
-| **Linux installed in flash**, boots standalone; Silex recovery loader kept as a safety net | **works** |
-| Network updates (`tools/hub_update.py`: kexec test boot, verified flashing), telnet shell, persistent config | **works** |
-| Status web page, per-port power switching ("replug" button), LEDs | **works** |
-
-Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
-
-## Layout
-
-- `tools/`: Python tools: firmware unpacker, emulator, disassembly helpers, JCP client (stock config protocol),
-  DISH debug-shell client and flash dumper, FLDP (recovery-loader protocol) client, RAM loader, Linux RAM-boot.
-- `payloads/`: bare-metal ARM code run on the hub (flash boot stub, RAM-boot shim, test programs).
-- `linux/`: kernel patch (board support `board-f5l009.c`, defconfig) for Linux 4.19.325, and `build.sh`.
-- `buildroot/`: Buildroot defconfig, root filesystem overlay, and `build.sh`.
-- `docs/`: user documentation.
-
-## Documentation
-
-- [docs/using.md](docs/using.md): using the hub from a Linux PC (`usbip attach`), serial console
-- [docs/installing.md](docs/installing.md): backing up, test-booting from RAM, writing to flash, going back to stock
-- [docs/building.md](docs/building.md): building the firmware image from source
-
-Quick taste, once installed:
+This project replaces that firmware with **mainline Linux**. The hub becomes a standard **USB/IP** server, so any Linux
+PC can use its USB ports with the stock `usbip` tools. Your USB devices work across the network as if plugged in
+locally, with no custom drivers.
 
 ```sh
 sudo modprobe vhci-hcd
-usbip list -r f5l009
-sudo usbip attach -r f5l009 -b 1-5
+usbip list -r f5l009                  # what the hub is sharing
+sudo usbip attach -r f5l009 -b 1-5    # the device now shows up on your PC
 ```
+
+## Features
+
+- **USB/IP server**: plug a device into the hub and it's shared within seconds; attach it from any Linux PC.
+- **Web status page** (`http://<hub>/`): devices per physical port, who's using them, and a **replug** button that
+  power-cycles a USB port, exactly like pulling the device out and plugging it back in.
+- **Network updates**: `tools/hub_update.py test` boots a new build from RAM (kexec); `flash` writes and verifies it.
+- **Safe to try**: the Silex boot code and recovery loader are never touched, so you can always get back.
+- LEDs work like stock (front LED, Ethernet link), a telnet shell, and a persistent config block.
+
+Under the hood: Linux 4.19 with a new board file, a few driver fixes (serial, decompressor), and a Buildroot
+userland (BusyBox, usbip). Everything fits in the hub's 2 MB flash and 16 MB of RAM.
+
+## Installing
+
+**No soldering or serial cable needed.** You need the hub, an Ethernet cable and a Linux PC:
+
+1. Back up your flash over the network, using the stock firmware's hidden debug shell.
+2. Hold the reset button while powering on (release after about 1 s) to enter the Silex recovery loader.
+3. `tools/boot_linux.py` sends Linux to the hub's RAM over raw Ethernet and boots it, with nothing written yet.
+4. If it works, `tools/hub_update.py flash` installs it permanently.
+
+Full steps: **[docs/installing.md](docs/installing.md)**. Using the hub: [docs/using.md](docs/using.md).
+Building from source: [docs/building.md](docs/building.md).
+
+## Status and caveats
+
+- Tested on one unit: KS8695P SoC, NEC µPD720101 USB controller, stock firmware v1.2.0.
+  Reports from other units are very welcome.
+- There's no authentication: anyone on your LAN can use the shared devices and the telnet shell. It's meant for a
+  home network you trust.
+- USB/IP clients exist for Linux, and for Windows ([usbip-win2](https://github.com/vadimgrn/usbip-win2), untested).
+
+## How it was done
+
+The whole reverse-engineering log is in [NOTES.md](NOTES.md). It covers:
+- the stock firmware format
+- a hidden debug shell
+- the recovery loader's raw-Ethernet protocol, mapped and used to run our own code
+- getting Linux to boot (including a loader that leaves Ethernet DMA running, which corrupted the kernel while it
+  decompressed)
+- the GPIO/LED map
+- the USB controller's per-port power switching
+
+| Path | |
+|---|---|
+| `linux/` | Kernel patch (board support, defconfig, driver fixes) and `build.sh` |
+| `buildroot/` | Root filesystem config, overlay (init scripts, `fwup`, `usbport`, web page) and `build.sh` |
+| `payloads/` | Bare-metal boot code: flash boot stub, RAM boot shim |
+| `tools/` | Host tools: RAM boot, network update, flash backup, recovery-loader protocol, analysis helpers |
 
 ## License
 
-GPL-2.0 (see LICENSE). The kernel patch is GPL-2.0 as part of Linux.
+GPL-2.0, see [LICENSE](LICENSE).
 
-## Legal
-
-No Belkin/Silex firmware or other vendor material is included. Obtain the firmware update from the vendor and dump
-your own unit's flash if you need them. This is an independent project with no affiliation to Belkin or Silex.
+No Belkin or Silex firmware or other vendor material is included. This is an independent project, not affiliated
+with Belkin or Silex.
