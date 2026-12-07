@@ -41,6 +41,10 @@ Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
 
 A power cycle always returns the hub to the stock firmware.
 
+## License
+
+GPL-2.0 (see LICENSE). The kernel patch is GPL-2.0 as part of Linux.
+
 ## Legal
 
 No Belkin/Silex firmware or other vendor material is included. Obtain the firmware update from the vendor and dump
