@@ -257,3 +257,12 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
 - Result: CPU ARM922T [41029220], 61.84 BogoMIPS, 12.7 MB free; PCI host bridge OK (PBM bit31 difference irrelevant);
   NEC 01.0 OHCI (3 ports, INTA→irq2), 01.1 OHCI (2 ports, INTB→irq3), 01.2 EHCI (5 ports, INTC→irq4);
   ks8695_ether WAN MAC 00:1c:df:xx:xx:xx; ttyAM0 console 9600. Ends in expected "VFS: Unable to mount root fs".
+
+## ★★★ End-to-end USB/IP works (2026-12-07)
+- Buildroot 2026.02.3 rootfs (uClibc-ng, BusyBox 1.37, eudev, usbip 6.12 userland; 3.4 MB, 1 MB xz) embedded as initramfs
+  → Image 4.5 MB, RAM-booted via tools/boot_linux.py. Boot to `f5l009 login:` in ~19 s (9600-baud console).
+- Hub: udhcpc lease from the laptop; S90usbip starts usbipd and auto-binds devices:
+  Dell keyboard 413c:2003 on OHCI (3-2, low speed), Phison stick 13fe:6700 on EHCI (1-5, high speed).
+- Laptop: stock Debian `usbip list -r 10.42.0.174` lists both; `sudo tools/hub_attach.sh` attaches them via vhci-hcd:
+  **works**. Log: captures/linux_boot2_rootfs.log (not in git).
+- Root login on serial: user root, no password (Buildroot default). TODO: set a password/ssh before any network exposure.

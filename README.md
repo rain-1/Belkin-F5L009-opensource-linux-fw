@@ -17,7 +17,8 @@ protocol, so any Linux PC can use them with the stock `usbip` client. No custom 
 | Recovery loader: serial console, raw-Ethernet flashing protocol (EtherType 0x8813) mapped | done |
 | Run our own code from RAM (no flashing) | done |
 | **Linux 4.19 boots from RAM**: PCI, EHCI/OHCI (5 ports), Ethernet all detected | done |
-| Buildroot userland (BusyBox, eudev, usbip) + auto-exporting `usbipd` | in progress |
+| Buildroot userland (BusyBox, eudev, usbip) + auto-exporting `usbipd` | done |
+| **USB devices on the hub usable from a Linux PC with stock `usbip attach`** | **works** |
 | Writing Linux to flash, keeping the Silex recovery loader as a safety net | planned |
 
 Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
