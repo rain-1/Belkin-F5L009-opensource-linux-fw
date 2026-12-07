@@ -20,7 +20,7 @@ protocol, so any Linux PC can use them with the stock `usbip` client. No custom 
 | Buildroot userland (BusyBox, eudev, usbip) + auto-exporting `usbipd` | done |
 | **USB devices on the hub usable from a Linux PC with stock `usbip attach`** | **works** |
 | **Linux installed in flash**, boots standalone; Silex recovery loader kept as a safety net | **works** |
-| Network updates, serial console fix, authentication | in progress |
+| Network updates (`tools/hub_update.py`: kexec test boot, verified flashing), telnet shell, persistent config | **works** |
 
 Detailed findings, register maps and protocol notes: [NOTES.md](NOTES.md).
 

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Restore persistent settings from the flash "config" block.
+[ "$1" = start ] || exit 0
+
+/usr/sbin/cfg load
+exit 0

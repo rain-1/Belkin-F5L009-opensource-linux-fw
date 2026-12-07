@@ -289,3 +289,20 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
   falls back to EEP2 0x8002) and writes WAN MAH/MAL before ks8695net probes.
 - Serial console output from the hub sometimes stops a few minutes into a session, while input still works
   (the commands still run). Not understood yet. Workaround for results: have the hub `wget` a URL that contains them.
+
+## ★ Serial console fix, network updates, config block (2026-12-07)
+- **Serial dropout cause:** in serial_ks8695.c the TX IRQ is edge-triggered ("FIFO became empty"), and the handler
+  writes 16 bytes without checking the FIFO. The polled printk console shares the FIFO, so characters were lost
+  (each printk ended up with its `\r\n` missing plus a duplicated tty byte). A lost edge leaves tx_enabled set
+  with no IRQ ever coming back, so TX stalls for good while RX works.
+  Fix: the handler only refills when LSR.THRE is set, and start_tx kicks the transmitter when it is idle.
+  tools/serstress.py (printk interleaved with tty output): 300/300 tty lines intact, no stall.
+- **kexec works** (CONFIG_KEXEC + ATAGS_PROC; kexec-tools needs `--atags`, as there is no device tree). eth0 must be
+  taken down first (ks8695net has no .shutdown, and running RX DMA corrupts the decompression). Unpack → boot in ~10 s.
+- **Network updates:** busybox telnetd (`-l /bin/sh`) + /usr/sbin/fwup (test = kexec, flash = flashcp + readback
+  cmp) + tools/hub_update.py (serves the image over HTTP, drives the shell over telnet, waits for the reboot).
+  The hub flashed and rebooted itself over the network.
+- **Partitions:** firmware 0x20000–0x1F0000 (1.81 MB, image currently 91%), config 0x1F0000–0x200000.
+  /usr/sbin/cfg stores a "F5CF"+len+tar.gz there (paths from /etc/cfg.list), and S01config restores it at boot.
+- Size trims: SLOB, no wireless/inet_diag/coredump/AIO/fhandle/dnotify; vmcore-dmesg, getconf and libatomic removed.
+  (SSH/dropbear was tried and dropped: +110 KB, not needed on a trusted LAN.)

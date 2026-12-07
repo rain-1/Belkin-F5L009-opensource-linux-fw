@@ -26,3 +26,4 @@ buildroot/buildroot-*.tar.xz*
 buildroot/dl/
 buildroot/output/
 buildroot/build*.log
+buildroot/overlay-local/

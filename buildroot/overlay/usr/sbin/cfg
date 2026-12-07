@@ -1,0 +1,48 @@
+#!/bin/sh
+# Persistent settings for the F5L009 open firmware, kept in the last 64 KB flash block (mtd "config").
+# The rootfs lives in RAM, so anything not saved here is lost at reboot.
+#   cfg load   restore saved files (run at boot by /etc/init.d/S01config)
+#   cfg save   save the paths listed in /etc/cfg.list to flash
+#   cfg list   show what is saved
+#   cfg erase  forget all saved settings
+# Format: "F5CF" + 8 hex digits (length) + gzipped tar.
+set -e
+MTD=/dev/$(sed -n 's/^\(mtd[0-9]*\): .* "config"$/\1/p' /proc/mtd)
+[ "$MTD" != /dev/ ] || { echo "cfg: no config partition" >&2; exit 1; }
+LIST=/etc/cfg.list
+
+payload() {	# extract the saved tar.gz to stdout, or fail
+	hdr=$(dd if="$MTD" bs=12 count=1 2>/dev/null)
+	case "$hdr" in F5CF????????) ;; *) return 1 ;; esac
+	len=$((0x${hdr#F5CF}))
+	[ "$len" -gt 0 ] && [ "$len" -le 65524 ] || return 1
+	dd if="$MTD" bs=4096 2>/dev/null | dd bs=1 skip=12 count="$len" 2>/dev/null
+}
+
+case "$1" in
+load)
+	if payload > /tmp/cfg.tgz; then
+		gunzip -c /tmp/cfg.tgz | tar -x -C / && echo "cfg: settings restored"
+	else
+		echo "cfg: no saved settings"
+	fi
+	rm -f /tmp/cfg.tgz ;;
+save)
+	paths=""
+	for p in $(cat "$LIST"); do [ -e "$p" ] && paths="$paths ${p#/}"; done
+	tar -c -C / $paths | gzip -9 > /tmp/cfg.tgz
+	len=$(wc -c < /tmp/cfg.tgz)
+	[ "$len" -le 65524 ] || { echo "cfg: too big ($len bytes)" >&2; exit 1; }
+	{ printf 'F5CF%08x' "$len"; cat /tmp/cfg.tgz; } > /tmp/cfg.img
+	flash_eraseall -q "$MTD"
+	cat /tmp/cfg.img > "$MTD"
+	dd if="$MTD" bs=1 count=$((len + 12)) 2>/dev/null | cmp -s - /tmp/cfg.img || { echo "cfg: verify FAILED" >&2; exit 1; }
+	rm -f /tmp/cfg.tgz /tmp/cfg.img
+	echo "cfg: saved $len bytes" ;;
+list)
+	payload | gunzip -c | tar -t ;;
+erase)
+	flash_eraseall -q "$MTD" && echo "cfg: erased" ;;
+*)
+	sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

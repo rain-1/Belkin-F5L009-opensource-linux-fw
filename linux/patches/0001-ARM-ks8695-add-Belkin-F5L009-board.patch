@@ -19,7 +19,7 @@
  
 --- a/arch/arm/configs/f5l009_defconfig
 +++ b/arch/arm/configs/f5l009_defconfig
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,75 @@
 +# CONFIG_BLOCK is not set
 +# CONFIG_KALLSYMS is not set
 +# CONFIG_INPUT is not set
@@ -83,6 +83,18 @@
 +CONFIG_USBIP_HOST=y
 +CONFIG_INITRAMFS_SOURCE="../../buildroot/output/images/rootfs.cpio"
 +CONFIG_INITRAMFS_COMPRESSION_NONE=y
++CONFIG_KEXEC=y
++CONFIG_ATAGS_PROC=y
++# Size trims (2 MB flash)
++# CONFIG_WIRELESS is not set
++# CONFIG_INET_DIAG is not set
++# CONFIG_COREDUMP is not set
++# CONFIG_ELF_CORE is not set
++# CONFIG_AIO is not set
++# CONFIG_FHANDLE is not set
++# CONFIG_DNOTIFY is not set
++# CONFIG_SLAB is not set
++CONFIG_SLOB=y
 --- a/arch/arm/mach-ks8695/Kconfig
 +++ b/arch/arm/mach-ks8695/Kconfig
 @@ -9,6 +9,13 @@
@@ -111,7 +123,7 @@
  obj-$(CONFIG_MACH_LITE300)	+= board-sg.o
 --- a/arch/arm/mach-ks8695/board-f5l009.c
 +++ b/arch/arm/mach-ks8695/board-f5l009.c
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,155 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Belkin F5L009 Network USB Hub (Silex OEM): KS8695P + NEC uPD720101 (PCI USB 2.0, 5 ports).
@@ -121,7 +133,7 @@
 + *  - NEC uPD720101 functions OHCI/OHCI/EHCI use PCI INTA/INTB/INTC, wired to GPIO0/1/2 = EXTERN0/1/2,
 + *    level active-low (stock IOPC = 0x888).
 + *  - PCI bridge in normal PCI mode, standard 0x60000000 mem / 0x80000000 io windows.
-+ *  - 2 MB NOR flash (ES29LV160D, 16-bit) at physical 0x01000000. Only the "firmware" partition is writable:
++ *  - 2 MB NOR flash (ES29LV160D, 16-bit) at physical 0x01000000. Only "firmware" and "config" are writable:
 + *    the Silex boot block, settings and recovery loader are masked read-only, so a short reset press at
 + *    power-on can always bring back the Silex recovery loader.
 + */
@@ -178,7 +190,9 @@
 +	{ .name = "silex-boot",   .offset = 0,       .size = SZ_16K,          .mask_flags = MTD_WRITEABLE },
 +	{ .name = "silex-config", .offset = SZ_16K,  .size = SZ_64K - SZ_16K, .mask_flags = MTD_WRITEABLE },
 +	{ .name = "silex-loader", .offset = SZ_64K,  .size = SZ_64K,          .mask_flags = MTD_WRITEABLE },
-+	{ .name = "firmware",     .offset = SZ_128K, .size = MTDPART_SIZ_FULL },
++	{ .name = "firmware",     .offset = SZ_128K, .size = SZ_2M - SZ_128K - SZ_64K },
++	/* Last erase block: persistent settings (SSH keys, ...). flashcp of a firmware image never erases it. */
++	{ .name = "config",       .offset = SZ_2M - SZ_64K, .size = SZ_64K },
 +};
 +
 +static struct physmap_flash_data f5l009_flash_data = {
@@ -265,3 +279,41 @@
 +	.init_time	= ks8695_timer_init,
 +	.restart	= ks8695_restart,
 +MACHINE_END
+--- a/drivers/tty/serial/serial_ks8695.c
++++ b/drivers/tty/serial/serial_ks8695.c
+@@ -113,12 +113,21 @@
+ 	}
+ }
+ 
++static irqreturn_t ks8695uart_tx_chars(int irq, void *dev_id);
++
+ static void ks8695uart_start_tx(struct uart_port *port)
+ {
+ 	if (!tx_enabled(port)) {
+ 		enable_irq(KS8695_IRQ_UART_TX);
+ 		tx_enable(port, 1);
+ 	}
++	/*
++	 * The TX interrupt is edge-triggered ("FIFO became empty"). If that edge was lost or consumed while TX was
++	 * stopped, or by the polled console writer, no further interrupt would ever come and output would stall
++	 * for good. If the transmitter is idle, start it here. Called with the port lock held and IRQs off.
++	 */
++	if (UART_GET_LSR(port) & URLS_URTHRE)
++		ks8695uart_tx_chars(KS8695_IRQ_UART_TX, port);
+ }
+ 
+ static void ks8695uart_stop_rx(struct uart_port *port)
+@@ -206,6 +215,13 @@
+ 	struct circ_buf *xmit = &port->state->xmit;
+ 	unsigned int count;
+ 
++	/*
++	 * Only refill when the FIFO is really empty: the polled console writer (printk) shares the FIFO, and
++	 * blindly writing 16 bytes over its leftovers loses characters. If it isn't empty, another edge follows.
++	 */
++	if (!(UART_GET_LSR(port) & URLS_URTHRE))
++		return IRQ_HANDLED;
++
+ 	if (port->x_char) {
+ 		KS8695_CLR_TX_INT();
+ 		UART_PUT_CHAR(port, port->x_char);

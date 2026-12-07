@@ -8,8 +8,7 @@ You need:
 - A Linux PC with an Ethernet port, on the same network segment as the hub (a direct cable works if the PC runs a
   DHCP server, e.g. a NetworkManager "Shared to other computers" connection).
 - `payloads/firmware-f5l009.bin`, built as described in [building.md](building.md).
-- A 3.3 V USB-serial adapter on the board's T/R pads ([using.md](using.md#serial-console)). It is used to run the
-  flash command and is strongly recommended; network-only installation is planned.
+- Optional: a 3.3 V USB-serial adapter on the board's T/R pads ([using.md](using.md#serial-console)) to watch it boot.
 - Python 3, plus a copy of it with raw-socket rights for the recovery-loader tools:
   ```sh
   cp "$(readlink -f /usr/bin/python3)" .rawpython && sudo setcap cap_net_raw+ep .rawpython
@@ -48,34 +47,42 @@ in flash.
 
 ## 4. Write to flash
 
-Log in on the serial console as `root` and check the partitions:
+While the RAM-booted firmware is running:
 
 ```sh
-cat /proc/mtd        # mtd3 "firmware" (0x1e0000 bytes) is the only writable one
+python3 tools/hub_update.py -H <hub ip> flash
 ```
 
-Serve the image from the PC (`python3 -m http.server -d payloads 8000`) and on the hub run:
-
-```sh
-cd /tmp && wget http://<pc ip>:8000/firmware-f5l009.bin
-sha256sum firmware-f5l009.bin                 # must match `sha256sum payloads/firmware-f5l009.bin` on the PC
-flashcp -v firmware-f5l009.bin /dev/mtd3
-```
-
-Power-cycle **without** the button. The hub now boots Linux from flash.
+This makes the hub download the image from your PC and check its sha256. It then writes the image to the
+`firmware` partition, reads it back to verify, and reboots into it. That's it: the hub now boots Linux from flash.
 
 ## Updating later
 
-Repeat step 4. A RAM test of a new image first (steps 2 and 3) is cheap insurance.
+No button needed any more:
+
+```sh
+python3 tools/hub_update.py -H <hub ip> test     # boot a new image from RAM via kexec; a power cycle undoes it
+python3 tools/hub_update.py -H <hub ip> flash    # write it to flash and reboot into it
+```
+
+`fwup` on the hub refuses images that aren't F5L009 firmware, that are too big, or whose checksum doesn't match.
+
+## Flash layout
+
+| Flash range | Partition | |
+|---|---|---|
+| 0x000000–0x020000 | `silex-boot`, `silex-config`, `silex-loader` | Silex code and settings, read-only under Linux |
+| 0x020000–0x1F0000 | `firmware` (mtd3) | our boot stub + Linux |
+| 0x1F0000–0x200000 | `config` (mtd4) | persistent settings (`cfg save`), kept across updates |
 
 ## Going back to the stock firmware
 
-The `firmware` partition is flash offset 0x20000 to 0x200000. Cut that range out of your backup and write it back
+The stock firmware lives at flash offset 0x20000 onwards (only the first ~450 KB are used). Cut that range out of your backup and write it back
 from Linux:
 
 ```sh
-dd if=fw/dump/my_flash.bin of=stock-firmware.bin bs=64k skip=2      # on the PC
-flashcp -v stock-firmware.bin /dev/mtd3                              # on the hub, after copying it over
+dd if=fw/dump/my_flash.bin of=stock-firmware.bin bs=64k skip=2 count=29   # on the PC (0x20000..0x1F0000)
+flashcp -v stock-firmware.bin /dev/mtd3                                   # on the hub, after copying it over
 ```
 
 This hasn't been tested yet. The recovery loader stays available whatever happens.

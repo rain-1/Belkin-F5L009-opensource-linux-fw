@@ -1,0 +1,36 @@
+#!/bin/sh
+# Update the F5L009 open firmware. IMAGE is a file or "-" (stdin), a firmware-f5l009.bin from linux/build.sh.
+#   fwup test  IMAGE          boot it from RAM now via kexec (flash untouched; a power cycle returns to flash)
+#   fwup flash IMAGE [SHA256] write it to the "firmware" partition and verify; reboot afterwards
+set -e
+die() { echo "fwup: $*" >&2; exit 1; }
+mode=$1; src=$2; want=$3
+[ -n "$src" ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 1; }
+F=/tmp/fwup.bin
+if [ "$src" = - ]; then cat > $F; elif [ "$src" != $F ]; then cp "$src" $F; fi
+size=$(wc -c < $F)
+[ "$(dd if=$F bs=1 skip=4 count=4 2>/dev/null)" = F5L9 ] || die "not an F5L009 firmware image"
+sum=$(sha256sum $F | cut -d' ' -f1)
+[ -z "$want" ] || [ "$sum" = "$want" ] || die "sha256 mismatch: got $sum"
+echo "fwup: image $size bytes, sha256 $sum"
+
+case "$mode" in
+test)
+	dd if=$F of=/tmp/fwup.zImage bs=512 skip=1 2>/dev/null	# zImage follows the 0x200-byte flash stub
+	kexec -l /tmp/fwup.zImage --atags --command-line="$(cat /proc/cmdline)" || die "kexec load failed"
+	echo "fwup: booting new image from RAM"
+	sync
+	# Ethernet DMA must be stopped or received frames corrupt the kernel while it decompresses.
+	setsid sh -c 'sleep 1; ip link set eth0 down; kexec -e' </dev/null >/dev/null 2>&1 &
+	;;
+flash)
+	mtd=/dev/$(sed -n 's/^\(mtd[0-9]*\): .* "firmware"$/\1/p' /proc/mtd)
+	[ "$mtd" != /dev/ ] || die "no firmware partition"
+	part=$((0x$(sed -n 's/^mtd[0-9]*: \([0-9a-f]*\) .* "firmware"$/\1/p' /proc/mtd)))
+	[ "$size" -le "$part" ] || die "image too big for partition ($size > $part)"
+	flashcp $F "$mtd"
+	dd if="$mtd" bs=4096 2>/dev/null | head -c "$size" | cmp -s - $F || die "VERIFY FAILED: do not reboot, re-run fwup flash"
+	echo "fwup: flashed and verified, reboot to run it"
+	;;
+*) die "unknown mode '$mode'" ;;
+esac

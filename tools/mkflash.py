@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the F5L009 'firmware' partition image (flash 0x20000..0x200000): boot stub + zImage at +0x200.
+"""Build the F5L009 'firmware' partition image (flash 0x20000..0x1F0000): boot stub + zImage at +0x200.
 usage: mkflash.py [zImage] [out]   (defaults: linux/linux-4.19.325/arch/arm/boot/zImage -> payloads/firmware-f5l009.bin)"""
 import struct, sys, hashlib
 ROOT = __file__.rsplit('/', 2)[0]
-PART_SIZE = 0x1E0000                      # 2 MB flash minus the 128 KB Silex boot/config/loader area
+PART_SIZE = 0x1D0000                      # flash 0x20000..0x1F0000: after the 128 KB Silex area, before the 64 KB config block
 zimg = open(sys.argv[1] if len(sys.argv) > 1 else ROOT + '/linux/linux-4.19.325/arch/arm/boot/zImage', 'rb').read()
 out = sys.argv[2] if len(sys.argv) > 2 else ROOT + '/payloads/firmware-f5l009.bin'
 stub = bytearray(open(ROOT + '/payloads/flashboot.bin', 'rb').read())

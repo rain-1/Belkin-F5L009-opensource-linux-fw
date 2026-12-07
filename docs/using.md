@@ -40,8 +40,16 @@ This hasn't been tested yet; reports are welcome.
 
 ## Security
 
-There is **no authentication** yet: anyone who can reach port 3240 can attach the hub's devices, and the serial
-console logs in as `root` without a password. Only use it on a network you trust.
+There is no authentication: anyone on your network can attach the hub's devices, or get a root shell (telnet).
+It's meant for a home network you trust.
+
+## Shell access
+
+`telnet <hub ip>` gives a root shell, no login needed. `tools/hub_update.py run "cmd"` runs a command from a script.
+
+The root filesystem lives in RAM, so changes are lost at reboot. To keep files, list their paths in
+`/etc/cfg.list` (default: `/root`) and run `cfg save`. They're stored in the flash `config` block and restored at
+every boot. `cfg list` shows what's saved; `cfg erase` forgets it.
 
 ## Serial console
 
