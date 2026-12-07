@@ -280,3 +280,12 @@ Args start right after the u16 cmd. Replies: u16 (0x80|cmd) + fields below (all 
 - With Linux running from the flash image: /proc/mtd shows the 4 partitions; the silex-* flags are 0x800 (read-only), firmware is 0xc00.
   sha256 of /dev/mtd0..3 == the backup hashes (boot f96737db…, config 66d119f0…, loader 207fa29a…, stock fw 080f716f…).
 - tools/sercmd.py runs commands on the serial root shell via the logger capture file.
+
+## ★★★ Linux written to flash (2026-12-07)
+- mtd3 "firmware" was written with flashcp from Linux itself (image downloaded over HTTP, its sha256 checked on the hub first).
+  Readback hash == image hash. Silex boot/config/loader are unchanged (sha256 of mtd0+1+2 starts 7ff57c44…).
+- First boot from flash: "Invalid ethernet MAC address", because the Silex loader is what normally programs the WAN MAC registers.
+  Fix in board-f5l009.c: f5l009_set_mac() reads the MAC from the settings sector (EEP1 flash 0x4002, bit-inverted;
+  falls back to EEP2 0x8002) and writes WAN MAH/MAL before ks8695net probes.
+- Serial console output from the hub sometimes stops a few minutes into a session, while input still works
+  (the commands still run). Not understood yet. Workaround for results: have the hub `wget` a URL that contains them.

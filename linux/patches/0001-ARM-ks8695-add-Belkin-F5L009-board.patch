@@ -83,9 +83,35 @@
 +CONFIG_USBIP_HOST=y
 +CONFIG_INITRAMFS_SOURCE="../../buildroot/output/images/rootfs.cpio"
 +CONFIG_INITRAMFS_COMPRESSION_NONE=y
+--- a/arch/arm/mach-ks8695/Kconfig
++++ b/arch/arm/mach-ks8695/Kconfig
+@@ -9,6 +9,13 @@
+ 	  Say 'Y' here if you want your kernel to run on the original
+ 	  Kendin-Micrel KS8695 development board.
+ 
++config MACH_F5L009
++	bool "Belkin F5L009 Network USB Hub"
++	select MIGHT_HAVE_PCI
++	depends on !MACH_KS8695
++	help
++	  Belkin F5L009 / Silex network USB hub (KS8695P + NEC uPD720101).
++
+ config MACH_DSM320
+ 	bool "DSM-320 Wireless Media Player"
+ 	help
+--- a/arch/arm/mach-ks8695/Makefile
++++ b/arch/arm/mach-ks8695/Makefile
+@@ -11,6 +11,7 @@
+ 
+ # Board-specific support
+ obj-$(CONFIG_MACH_KS8695)	+= board-micrel.o
++obj-$(CONFIG_MACH_F5L009)	+= board-f5l009.o
+ obj-$(CONFIG_MACH_DSM320)	+= board-dsm320.o
+ obj-$(CONFIG_MACH_ACS5K)	+= board-acs5k.o
+ obj-$(CONFIG_MACH_LITE300)	+= board-sg.o
 --- a/arch/arm/mach-ks8695/board-f5l009.c
 +++ b/arch/arm/mach-ks8695/board-f5l009.c
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,153 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Belkin F5L009 Network USB Hub (Silex OEM): KS8695P + NEC uPD720101 (PCI USB 2.0, 5 ports).
@@ -109,6 +135,8 @@
 +#include <linux/mtd/mtd.h>
 +#include <linux/mtd/partitions.h>
 +#include <linux/mtd/physmap.h>
++#include <linux/etherdevice.h>
++#include <linux/io.h>
 +
 +#include <asm/mach-types.h>
 +#include <asm/mach/arch.h>
@@ -173,11 +201,57 @@
 +	.resource	= &f5l009_flash_resource,
 +};
 +
++/*
++ * The Silex recovery loader programs the WAN MAC address registers, but booting straight from flash nothing does.
++ * The address lives in the Silex settings sectors (EEP1 at flash 0x4000, EEP2 at 0x8000), stored bit-inverted at
++ * offset 2. Load it into the MAC registers, where ks8695net picks it up at probe time.
++ */
++#define F5L009_FLASH_PA		0x01000000
++#define F5L009_WAN_PA		0x03FF6000
++#define KS8695_WAN_MAL		0x18
++#define KS8695_WAN_MAH		0x1c
++
++static void __init f5l009_set_mac(void)
++{
++	static const unsigned int eep[] = { 0x4000, 0x8000 };
++	void __iomem *flash, *wan;
++	u8 mac[ETH_ALEN];
++	int i, j;
++
++	flash = ioremap(F5L009_FLASH_PA, 0x10000);
++	wan = ioremap(F5L009_WAN_PA, 0x100);
++	if (!flash || !wan)
++		goto out;
++	for (i = 0; i < ARRAY_SIZE(eep); i++) {
++		for (j = 0; j < ETH_ALEN; j += 2) {	/* 16-bit flash: read halfwords */
++			u16 w = ~readw(flash + eep[i] + 2 + j);
++
++			mac[j] = w & 0xff;
++			mac[j + 1] = w >> 8;
++		}
++		if (is_valid_ether_addr(mac))
++			break;
++	}
++	if (i == ARRAY_SIZE(eep)) {
++		pr_warn("F5L009: no valid MAC address in Silex settings\n");
++		goto out;
++	}
++	pr_info("F5L009: MAC %pM from settings sector %d\n", mac, i + 1);
++	writel(mac[0] << 8 | mac[1], wan + KS8695_WAN_MAH);
++	writel(mac[2] << 24 | mac[3] << 16 | mac[4] << 8 | mac[5], wan + KS8695_WAN_MAL);
++out:
++	if (wan)
++		iounmap(wan);
++	if (flash)
++		iounmap(flash);
++}
++
 +static void __init f5l009_init(void)
 +{
 +	pr_info("Belkin F5L009 Network USB Hub initializing\n");
 +	ks8695_register_gpios();
 +	f5l009_register_pci();
++	f5l009_set_mac();
 +	ks8695_add_device_wan();	/* eth0: the only Ethernet jack */
 +	platform_device_register(&f5l009_flash);
 +}
@@ -191,29 +265,3 @@
 +	.init_time	= ks8695_timer_init,
 +	.restart	= ks8695_restart,
 +MACHINE_END
---- a/arch/arm/mach-ks8695/Kconfig
-+++ b/arch/arm/mach-ks8695/Kconfig
-@@ -9,6 +9,13 @@
- 	  Say 'Y' here if you want your kernel to run on the original
- 	  Kendin-Micrel KS8695 development board.
- 
-+config MACH_F5L009
-+	bool "Belkin F5L009 Network USB Hub"
-+	select MIGHT_HAVE_PCI
-+	depends on !MACH_KS8695
-+	help
-+	  Belkin F5L009 / Silex network USB hub (KS8695P + NEC uPD720101).
-+
- config MACH_DSM320
- 	bool "DSM-320 Wireless Media Player"
- 	help
---- a/arch/arm/mach-ks8695/Makefile
-+++ b/arch/arm/mach-ks8695/Makefile
-@@ -11,6 +11,7 @@
- 
- # Board-specific support
- obj-$(CONFIG_MACH_KS8695)	+= board-micrel.o
-+obj-$(CONFIG_MACH_F5L009)	+= board-f5l009.o
- obj-$(CONFIG_MACH_DSM320)	+= board-dsm320.o
- obj-$(CONFIG_MACH_ACS5K)	+= board-acs5k.o
- obj-$(CONFIG_MACH_LITE300)	+= board-sg.o
